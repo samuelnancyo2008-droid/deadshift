@@ -90,6 +90,7 @@ class DeadshiftApp {
   // Gameplay input state (unified KeyboardEvent.code + Mouse0..4)
   private pressedInputs = new Set<string>();
   private fireJustPressedLatch = false;
+  private reloadJustPressedLatch = false;
   private throwUnderhandLatch = false;
   private crouchToggled = false;
   private adsToggled = false;
@@ -1823,6 +1824,9 @@ class DeadshiftApp {
       this.fireJustPressedLatch = true;
       this.throwUnderhandLatch = false;
     }
+    if (this.matchesAction(code, 'reload')) {
+      this.reloadJustPressedLatch = true;
+    }
     if (this.matchesAction(code, 'ads')) {
       if (this.activeSlot === 4 || this.activeSlot === 5) {
         this.fireJustPressedLatch = true;
@@ -2417,6 +2421,7 @@ class DeadshiftApp {
     if (this.localSim) {
       this.localSim.setPlayerInput(this.localPlayerId, input);
       this.fireJustPressedLatch = false;
+      this.reloadJustPressedLatch = false;
       this.throwUnderhandLatch = false;
 
       this.simAccumulator += dt;
@@ -2448,12 +2453,13 @@ class DeadshiftApp {
       }
     } else if (
       this.session === 'online' &&
-      (this.fireJustPressedLatch || now - this.lastNetSendTime >= 16)
+      (this.fireJustPressedLatch || this.reloadJustPressedLatch || now - this.lastNetSendTime >= 16)
     ) {
-      // Never clear fireJustPressedLatch on >60Hz monitors before actually transmitting it to the server!
+      // Never clear latches on >60Hz monitors before actually transmitting to the server!
       this.lastNetSendTime = now;
       this.net.sendInput(input);
       this.fireJustPressedLatch = false;
+      this.reloadJustPressedLatch = false;
       this.throwUnderhandLatch = false;
     }
 
@@ -2526,7 +2532,7 @@ class DeadshiftApp {
       fire: active && this.isActionDown('fire'),
       fireJustPressed: active && this.fireJustPressedLatch,
       ads,
-      reload: active && this.isActionDown('reload'),
+      reload: active && (this.isActionDown('reload') || this.reloadJustPressedLatch),
       interact: active && this.isActionDown('interact'),
       slot: this.activeSlot,
       throwUnderhand:

@@ -361,7 +361,7 @@ export class DeadshiftRenderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 0.96;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
@@ -542,9 +542,9 @@ export class DeadshiftRenderer {
 
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(w, h),
-      this.quality === 'ultra' ? 0.24 : 0.18,
-      0.38,
-      0.9
+      this.quality === 'ultra' ? 0.16 : 0.12,
+      0.34,
+      1.12
     );
     composer.addPass(bloom);
     this.bloomPass = bloom;
@@ -1171,11 +1171,11 @@ export class DeadshiftRenderer {
     this.mapGroup.add(this.createSkyDomeMesh(theme));
     this.mapGroup.add(this.buildHorizonVista(theme.vista, theme));
 
-    // 2. UE5 Lumen-inspired Dual-Hemisphere + Sun + Bounce Global Illumination!
+    // 2. UE5 Lumen-inspired Dual-Hemisphere + Sun + Bounce Global Illumination (balanced for crisp tile & wall detail!)
     const hemi = new THREE.HemisphereLight(
       new THREE.Color(theme.hemiSky),
       new THREE.Color(theme.hemiGround),
-      theme.hemiIntensity
+      theme.hemiIntensity * 0.72
     );
     this.mapGroup.add(hemi);
 
@@ -1187,7 +1187,7 @@ export class DeadshiftRenderer {
     ).normalize();
     const sunDirLight = new THREE.DirectionalLight(
       new THREE.Color(theme.sunColor),
-      theme.sunIntensity
+      theme.sunIntensity * 0.68
     );
     sunDirLight.position.copy(sunNorm).multiplyScalar(58);
     sunDirLight.castShadow = true;
@@ -1206,7 +1206,7 @@ export class DeadshiftRenderer {
     // Opposite-hemisphere indirect GI bounce light so indoor hallways & shaded walls stay bright & readable!
     const bounceLight = new THREE.DirectionalLight(
       new THREE.Color(theme.bounceColor),
-      theme.bounceIntensity
+      theme.bounceIntensity * 0.62
     );
     bounceLight.position.set(-sunNorm.x * 40, 24, -sunNorm.z * 40);
     this.mapGroup.add(bounceLight);
@@ -2296,30 +2296,30 @@ export class DeadshiftRenderer {
         const isSniperHold = viewer.activeSlot === 1 && wStats.id === 'longshot';
 
         const hipX = isPistolHold
-          ? 0.138
+          ? 0.125
           : isKnifeHold || isGrenadeHold
-            ? 0.155
+            ? 0.145
             : isSmgHold
-              ? 0.164
+              ? 0.142
               : isSniperHold
-                ? 0.184
-                : 0.174;
+                ? 0.162
+                : 0.148;
         const hipY = isPistolHold
           ? -0.148
           : isKnifeHold || isGrenadeHold
             ? -0.155
             : isSmgHold
-              ? -0.158
-              : -0.164;
+              ? -0.154
+              : -0.158;
         const hipZ = isPistolHold
-          ? -0.315
+          ? -0.305
           : isKnifeHold || isGrenadeHold
-            ? -0.3
+            ? -0.295
             : isSmgHold
-              ? -0.338
+              ? -0.32
               : isSniperHold
-                ? -0.385
-                : -0.358;
+                ? -0.365
+                : -0.334;
 
         const opticY = vm.opticCenterY ?? 0.068;
         const adsY = -opticY;
