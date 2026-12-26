@@ -8,6 +8,70 @@ export type TeamId = 'attack' | 'defense';
 
 export type GameMode = 'bomb_defuse' | 'shooting_range';
 
+export type TacticalMapId =
+  | 'haven_coast'
+  | 'neo_shibuya'
+  | 'alpine_spire'
+  | 'solar_oasis'
+  | 'skyline_zenith'
+  | 'werk_04';
+
+export type MapIdOrRandom = TacticalMapId | 'random';
+
+export type VistaStyle =
+  | 'coast'
+  | 'cyber_city'
+  | 'alpine'
+  | 'desert_oasis'
+  | 'skyline'
+  | 'golden_industrial';
+
+export interface MapTheme {
+  skyZenith: string;
+  skyHorizon: string;
+  skyGround: string;
+  sunColor: string;
+  sunDir: Vec3;
+  sunIntensity: number;
+  hemiSky: string;
+  hemiGround: string;
+  hemiIntensity: number;
+  bounceColor: string;
+  bounceIntensity: number;
+  fogColor: string;
+  fogDensity: number;
+  cloudColor: string;
+  cloudCoverage: number;
+  vista: VistaStyle;
+  accentPrimary: string;
+  accentSecondary: string;
+}
+
+export type MapPropKind =
+  | 'palm_tree'
+  | 'pine_tree'
+  | 'sakura_tree'
+  | 'neon_billboard'
+  | 'holo_beacon'
+  | 'archway'
+  | 'water_pool'
+  | 'helipad'
+  | 'cargo_crate'
+  | 'ammo_stack'
+  | 'awning'
+  | 'radar_dish';
+
+export interface MapProp {
+  kind: MapPropKind;
+  pos: Vec3;
+  rotY?: number;
+  scale?: number;
+  color?: string;
+  secondaryColor?: string;
+  label?: string;
+  size?: Vec3;
+}
+
 export type BotDifficulty = 'recruit' | 'tactician' | 'elite';
 
 export type MatchPhase =
@@ -420,6 +484,9 @@ export interface MapDefinition {
   id: string;
   name: string;
   subtitle: string;
+  biomeLabel?: string;
+  theme?: MapTheme;
+  props?: MapProp[];
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   boxes: MapBox[];
   stairs: StairSegment[];
@@ -439,11 +506,13 @@ export interface LobbyPlayerInfo {
   ready: boolean;
   isHost: boolean;
   connected: boolean;
+  primaryWeapon?: PrimaryWeaponId;
 }
 
 export interface LobbyState {
   code: string;
   mode: GameMode;
+  mapId: TacticalMapId;
   botDifficulty: BotDifficulty;
   inMatch: boolean;
   players: LobbyPlayerInfo[];

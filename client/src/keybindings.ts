@@ -19,6 +19,7 @@ export type ActionId =
   | 'slot4'
   | 'slot5'
   | 'gunsmith'
+  | 'inspectWeapon'
   | 'radio'
   | 'scoreboard';
 
@@ -56,6 +57,7 @@ export const DEFAULT_KEYBINDS: KeybindMap = {
   slot4: 'Digit4',
   slot5: 'Digit5',
   gunsmith: 'KeyB',
+  inspectWeapon: 'KeyI',
   radio: 'KeyY',
   scoreboard: 'Tab',
 };
@@ -99,6 +101,7 @@ export const KEYBIND_CATEGORIES: KeybindCategory[] = [
     title: 'MENÜ & TEAM',
     actions: [
       { id: 'gunsmith', label: 'Schnell-Gunsmith', hint: 'Freeze-Time & Schießstand' },
+      { id: 'inspectWeapon', label: 'Waffe inspizieren', hint: '360°-Waffenansicht' },
       { id: 'radio', label: 'Bot-Funkbefehle' },
       { id: 'scoreboard', label: 'Scoreboard (halten)' },
     ],

@@ -8,19 +8,25 @@ import {
   GRENADE_INFO,
   MatchSimulation,
   PRIMARY_WEAPONS,
+  resolveTacticalMapId,
   SECONDARY_WEAPONS,
+  TACTICAL_MAPS,
   WEAPONS,
   type BotCommandType,
   type BotDifficulty,
   type GameMode,
   type GrenadeType,
+  type LobbyPlayerInfo,
   type LobbyState,
   type MagazineAttachment,
   type MapDefinition,
+  type MapIdOrRandom,
   type MuzzleAttachment,
   type OpticAttachment,
   type PlayerInput,
   type PlayerState,
+  type PrimaryWeaponId,
+  type TacticalMapId,
   type TeamId,
   type UnderbarrelAttachment,
   type Vec3,
@@ -52,7 +58,7 @@ import {
 } from './stats.js';
 
 type SessionType = 'menu' | 'offline_solo' | 'offline_range' | 'online';
-type MenuNavTab = 'play' | 'gunsmith' | 'career' | 'options';
+type MenuNavTab = 'play' | 'gunsmith' | 'maps' | 'career' | 'options';
 type PlayModeId = 'solo' | 'quickplay' | 'private' | 'range';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T =>
@@ -151,14 +157,14 @@ class DeadshiftApp {
     this.audio.setVolume(this.profile.masterVolume);
     this.radar = new TacticalRadar($<HTMLCanvasElement>('radar-canvas'));
 
-    this.activeMap = getMapById('werk_04');
+    this.activeMap = getMapById(resolveTacticalMapId(this.profile.selectedMap));
     this.renderer.setMenuHeroTeam('defense');
     this.renderer.syncMenuShowcase(this.profile.loadout, 1);
     this.renderer.setMenuStageVisible(true);
 
     this.net = new MultiplayerClient({
       onLobbyUpdate: (lobby) => this.handleLobbyUpdate(lobby),
-      onMatchStart: ({ playerId }) => this.handleOnlineMatchStart(playerId),
+      onMatchStart: ({ playerId, mapId }) => this.handleOnlineMatchStart(playerId, mapId),
       onSnapshot: (snap) => this.handleOnlineSnapshot(snap),
       onStatus: (msg) => {
         $('mp-status-text').textContent = msg;
@@ -181,7 +187,9 @@ class DeadshiftApp {
     this.bindKeybindUI();
     this.bindGameplayInputs();
     this.syncProfileToUI();
+    this.renderMapDiscoveryGrid();
     this.updatePlayModeUI();
+    this.syncMenuSquadPodiums();
     this.applyInviteLinkFromUrl();
     this.applyCrosshairStyles(0);
 
@@ -233,11 +241,15 @@ class DeadshiftApp {
 
     // Live Operator Uniform Preview synced with Solo Side selector & quick toggle!
     const syncTeamPreview = (team: TeamId) => {
+      if (this.activeLobby) {
+        this.net.switchTeam(team);
+      }
       this.renderer.setMenuHeroTeam(team);
       this.renderer.syncMenuShowcase(this.profile.loadout, 1);
       $('btn-preview-atk').classList.toggle('active', team === 'attack');
       $('btn-preview-def').classList.toggle('active', team === 'defense');
       $<HTMLSelectElement>('solo-team-select').value = team;
+      this.syncMenuSquadPodiums();
     };
     $<HTMLSelectElement>('solo-team-select').addEventListener('change', (e) => {
       syncTeamPreview((e.target as HTMLSelectElement).value as TeamId);
@@ -250,9 +262,39 @@ class DeadshiftApp {
       this.switchMenuTab('gunsmith');
     });
 
-    // Bottom-right Iconic Deploy CTA
+    // Fortnite Map Discovery Card & Back button
+    $('btn-open-map-picker').addEventListener('click', () => {
+      this.switchMenuTab('maps');
+    });
+    $('btn-maps-back').addEventListener('click', () => {
+      this.switchMenuTab('play');
+    });
+
+    // Inline Fortnite 3D Squad-Lobby Controls
+    $('btn-inline-copy').addEventListener('click', () => this.copyActiveLobbyInviteLink());
+    $('btn-inline-leave').addEventListener('click', () => this.leaveActiveLobby());
+    $('btn-inline-roster').addEventListener('click', () => {
+      if (this.activeLobby) {
+        $('lobby-screen').classList.remove('hidden');
+      }
+    });
+    $('btn-inline-team-atk').addEventListener('click', () => this.net.switchTeam('attack'));
+    $('btn-inline-team-def').addEventListener('click', () => this.net.switchTeam('defense'));
+
+    // Bottom-right Iconic Fortnite SPIELEN! / BEREIT! CTA
     $('btn-deploy-cta').addEventListener('click', async () => {
       this.audio.unlock();
+
+      // If currently inside a live Online Squad-Lobby, button acts as MATCH STARTEN! (Host) or BEREIT! (Guest)
+      if (this.activeLobby && this.selectedPlayMode === 'private') {
+        if (this.amLobbyHost(this.activeLobby)) {
+          this.net.startMatch();
+        } else {
+          this.net.toggleReady();
+        }
+        return;
+      }
+
       if (this.selectedPlayMode === 'solo') {
         const team = $<HTMLSelectElement>('solo-team-select').value as TeamId;
         const diff = $<HTMLSelectElement>('solo-diff-select').value as BotDifficulty;
@@ -268,12 +310,17 @@ class DeadshiftApp {
             this.profile.customServerUrl
           );
           const diff = $<HTMLSelectElement>('qp-diff-select').value as BotDifficulty;
-          this.net.quickMatch(this.profile.name, this.profile.loadout, diff);
+          this.net.quickMatch(
+            this.profile.name,
+            this.profile.loadout,
+            diff,
+            this.profile.selectedMap
+          );
         } catch {
           // Error callback displays status
         }
       } else if (this.selectedPlayMode === 'private') {
-        $('mp-status-text').textContent = 'Erstelle private 3v3-Lobby...';
+        $('mp-status-text').textContent = 'Erstelle 3D-Squad-Lobby...';
         try {
           await this.net.connect(
             this.profile.sessionToken,
@@ -281,7 +328,12 @@ class DeadshiftApp {
             this.profile.customServerUrl
           );
           const diff = $<HTMLSelectElement>('solo-diff-select').value as BotDifficulty;
-          this.net.createLobby(this.profile.name, this.profile.loadout, diff);
+          this.net.createLobby(
+            this.profile.name,
+            this.profile.loadout,
+            diff,
+            this.profile.selectedMap
+          );
         } catch {
           // Error callback displays status
         }
@@ -390,45 +442,192 @@ class DeadshiftApp {
     });
     $('tab-play').classList.toggle('hidden', tab !== 'play');
     $('tab-gunsmith').classList.toggle('hidden', tab !== 'gunsmith');
+    $('tab-maps').classList.toggle('hidden', tab !== 'maps');
     $('tab-career').classList.toggle('hidden', tab !== 'career');
     $('tab-options').classList.toggle('hidden', tab !== 'options');
 
     if (tab === 'gunsmith') {
       this.renderer.setMenuCameraMode('gunsmith');
       this.render3DGunsmithPanels();
+    } else if (tab === 'maps') {
+      this.renderer.setMenuCameraMode('operator');
+      this.renderMapDiscoveryGrid();
     } else if (tab === 'career') {
       this.renderer.setMenuCameraMode('career');
       this.syncProfileToUI();
     } else {
       this.renderer.setMenuCameraMode('operator');
       this.renderer.syncMenuShowcase(this.profile.loadout, 1);
+      this.syncMenuSquadPodiums();
+      this.updatePlayModeUI();
       this.syncProfileToUI();
     }
+  }
+
+  private getEffectiveMenuMapChoice(): MapIdOrRandom {
+    if (this.activeLobby && this.selectedPlayMode === 'private') {
+      return this.activeLobby.mapId;
+    }
+    return this.profile.selectedMap;
+  }
+
+  private selectMapChoice(choice: MapIdOrRandom): void {
+    this.profile.selectedMap = choice;
+    saveProfile(this.profile);
+    if (this.activeLobby && this.amLobbyHost(this.activeLobby)) {
+      this.net.setMap(choice);
+    }
+    this.renderMapDiscoveryGrid();
+    this.updatePlayModeUI();
+    this.switchMenuTab('play');
+  }
+
+  private renderMapDiscoveryGrid(): void {
+    const grid = document.getElementById('map-discovery-grid');
+    if (!grid) return;
+    const currentChoice = this.getEffectiveMenuMapChoice();
+
+    const cardsHtml = TACTICAL_MAPS.map((m) => {
+      const isSel = currentChoice === m.id;
+      const grad = `linear-gradient(130deg, ${m.bannerGradient[0]} 0%, ${m.bannerGradient[1]} 55%, ${m.bannerGradient[2]} 100%)`;
+      return `
+        <button class="dmap-card ${isSel ? 'selected' : ''}" data-map-choice="${m.id}" type="button">
+          <div class="dmap-banner" style="background:${grad}">
+            <div class="dmap-top-row">
+              <span class="dmap-code">${this.esc(m.code)} · 3v3</span>
+              ${isSel ? '<span class="dmap-active-pill">AKTIV ✓</span>' : ''}
+            </div>
+            <div class="dmap-biome">${this.esc(m.biome)}</div>
+          </div>
+          <div class="dmap-content">
+            <div class="dmap-name">${this.esc(m.name)}</div>
+            <div class="dmap-loc">${this.esc(m.location)}</div>
+            <div class="dmap-desc">${this.esc(m.summary)}</div>
+            <div class="dmap-tags">
+              ${m.highlights.map((h) => `<span class="dmap-tag">${this.esc(h)}</span>`).join('')}
+            </div>
+          </div>
+        </button>
+      `;
+    });
+
+    const isRandom = currentChoice === 'random';
+    cardsHtml.push(`
+      <button class="dmap-card ${isRandom ? 'selected' : ''}" data-map-choice="random" type="button">
+        <div class="dmap-banner" style="background:linear-gradient(130deg, #0284c7 0%, #7c3aed 50%, #f59e0b 100%)">
+          <div class="dmap-top-row">
+            <span class="dmap-code">ROTATION · ALLE 6 MAPS</span>
+            ${isRandom ? '<span class="dmap-active-pill">AKTIV ✓</span>' : ''}
+          </div>
+          <div class="dmap-biome">COMPETITIVE MAP-POOL</div>
+        </div>
+        <div class="dmap-content">
+          <div class="dmap-name">ZUFALLS-ROTATION</div>
+          <div class="dmap-loc">Alle 6 Ultra-HD Arenen im Wechsel</div>
+          <div class="dmap-desc">Wählt bei jedem Match-Start automatisch eine der 6 taktischen 3v3-Karten aus.</div>
+          <div class="dmap-tags">
+            <span class="dmap-tag">Haven Coast</span>
+            <span class="dmap-tag">Neo Shibuya</span>
+            <span class="dmap-tag">+4 weitere</span>
+          </div>
+        </div>
+      </button>
+    `);
+
+    grid.innerHTML = cardsHtml.join('');
+    grid.querySelectorAll<HTMLButtonElement>('[data-map-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectMapChoice(btn.dataset.mapChoice as MapIdOrRandom);
+      });
+    });
+  }
+
+  private updateDiscoveryCardUI(): void {
+    const choice = this.getEffectiveMenuMapChoice();
+    const art = $('discovery-card-art');
+    const codeEl = $('discovery-card-code');
+    const titleEl = $('discovery-card-title');
+    const locEl = $('discovery-card-loc');
+    const mapCard = $('btn-open-map-picker');
+
+    if (this.selectedPlayMode === 'range') {
+      mapCard.classList.add('hidden');
+      return;
+    }
+    mapCard.classList.remove('hidden');
+
+    if (choice === 'random') {
+      art.style.background = 'linear-gradient(125deg, #0284c7, #7c3aed, #f59e0b)';
+      codeEl.textContent = 'POOL · ALLE 6 ARENEN';
+      titleEl.textContent = 'ZUFALLS-ROTATION';
+      locEl.textContent = 'Wechselnder 3v3 Competitive-Pool';
+      return;
+    }
+
+    const meta = TACTICAL_MAPS.find((m) => m.id === choice) ?? TACTICAL_MAPS[0];
+    art.style.background = `linear-gradient(125deg, ${meta.bannerGradient[0]}, ${meta.bannerGradient[1]}, ${meta.bannerGradient[2]})`;
+    codeEl.textContent = `${meta.code} · ${meta.biome}`;
+    titleEl.textContent = meta.name;
+    locEl.textContent = `${meta.location} · 3v3 Bomb/Defuse`;
   }
 
   private updatePlayModeUI(): void {
     document.querySelectorAll<HTMLButtonElement>('.mode-tile').forEach((t) => {
       t.classList.toggle('active', t.dataset.mode === this.selectedPlayMode);
     });
+    const inActivePrivateRoom = Boolean(this.activeLobby && this.selectedPlayMode === 'private');
     $('mode-config-solo').classList.toggle('hidden', this.selectedPlayMode !== 'solo');
     $('mode-config-quickplay').classList.toggle('hidden', this.selectedPlayMode !== 'quickplay');
-    $('mode-config-private').classList.toggle('hidden', this.selectedPlayMode !== 'private');
+    $('mode-config-private').classList.toggle(
+      'hidden',
+      this.selectedPlayMode !== 'private' || inActivePrivateRoom
+    );
     $('mode-config-range').classList.toggle('hidden', this.selectedPlayMode !== 'range');
+    $('inline-lobby-panel').classList.toggle('hidden', !this.activeLobby);
+
     const showServerBox =
       (this.selectedPlayMode === 'quickplay' || this.selectedPlayMode === 'private') &&
+      !this.activeLobby &&
       (window.location.hostname.endsWith('github.io') || Boolean(this.profile.customServerUrl));
     $('mp-server-url-box').classList.toggle('hidden', !showServerBox);
 
-    const ctaMap: Record<PlayModeId, { label: string; sub: string }> = {
-      solo: { label: 'EINSATZ STARTEN', sub: 'WERK 04 · 3v3 SOLO VS. BOTS' },
-      quickplay: { label: 'MATCH SUCHEN', sub: 'ONLINE 3v3 QUICK-MATCHMAKING' },
-      private: { label: 'NEUE LOBBY ERSTELLEN', sub: '6-STELLIGER RAUM-CODE + BOTS' },
-      range: { label: 'TESTBAHN BETRETEN', sub: 'SCHIESSSTAND · WALLBANG-TEST' },
-    };
-    const c = ctaMap[this.selectedPlayMode];
-    $('deploy-cta-label').textContent = c.label;
-    $('deploy-cta-sub').textContent = c.sub;
-    $('mp-status-text').textContent = '';
+    this.updateDiscoveryCardUI();
+
+    const choice = this.getEffectiveMenuMapChoice();
+    const mapLabel =
+      choice === 'random'
+        ? 'ZUFALLS-MAP'
+        : (TACTICAL_MAPS.find((m) => m.id === choice)?.name ?? 'HAVEN COAST');
+
+    const ctaBtn = $('btn-deploy-cta');
+    ctaBtn.classList.remove('is-ready-state');
+
+    if (inActivePrivateRoom && this.activeLobby) {
+      const amHost = this.amLobbyHost(this.activeLobby);
+      const me = this.findMeInLobby(this.activeLobby);
+      const readyCount = this.activeLobby.players.filter((p) => p.ready || p.isHost).length;
+      if (amHost) {
+        $('deploy-cta-label').textContent = 'MATCH STARTEN!';
+        $('deploy-cta-sub').textContent = `${mapLabel} · ${readyCount}/${this.activeLobby.players.length} BEREIT`;
+      } else {
+        const isRdy = Boolean(me?.ready);
+        ctaBtn.classList.toggle('is-ready-state', isRdy);
+        $('deploy-cta-label').textContent = isRdy ? 'BEREIT ✓' : 'BEREIT!';
+        $('deploy-cta-sub').textContent = `${mapLabel} · WARTE AUF HOST`;
+      }
+    } else {
+      const ctaMap: Record<PlayModeId, { label: string; sub: string }> = {
+        solo: { label: 'SPIELEN!', sub: `${mapLabel} · 3v3 SOLO SQUAD` },
+        quickplay: { label: 'SPIELEN!', sub: `${mapLabel} · ONLINE 3v3 MATCH` },
+        private: { label: 'SQUAD ERSTELLEN!', sub: `${mapLabel} · 6-STELLIGER CODE` },
+        range: { label: 'SCHIESSSTAND!', sub: 'TESTBAHN 04 · RELOAD & WALLBANG' },
+      };
+      const c = ctaMap[this.selectedPlayMode];
+      $('deploy-cta-label').textContent = c.label;
+      $('deploy-cta-sub').textContent = c.sub;
+    }
+
+    this.syncMenuSquadPodiums();
   }
 
   // =========================================================================
@@ -900,7 +1099,7 @@ class DeadshiftApp {
         <span><b>${k('crouch')}</b> Ducken${this.profile.toggleCrouch ? ' (Toggle)' : ''}</span>
         <span><b>${k('leanLeft')} / ${k('leanRight')}</b> Taktisches Lehnen</span>
         <span><b>${k('fire')} / ${k('ads')}</b> Feuer / 3D-ADS${this.profile.toggleAds ? ' (Toggle)' : ''}</span>
-        <span><b>${k('reload')}</b> Nachladen</span>
+        <span><b>${k('reload')} / ${k('inspectWeapon')}</b> Nachladen / Waffe inspizieren</span>
         <span><b>${k('interact')}</b> Plant · Defuse · Bot-Übernahme</span>
         <span><b>${k('gunsmith')}</b> Live-Gunsmith</span>
         <span><b>${k('radio')}</b> Bot-Funkbefehle</span>
@@ -939,40 +1138,26 @@ class DeadshiftApp {
     $('lobby-diff-select').addEventListener('change', (e) => {
       this.net.setDifficulty((e.target as HTMLSelectElement).value as BotDifficulty);
     });
-    $('btn-lobby-start').addEventListener('click', () => this.net.startMatch());
-    $('btn-copy-invite').addEventListener('click', () => {
-      const code = this.activeLobby?.code || this.net.roomCode;
-      if (!code) return;
-      const serverParam = this.profile.customServerUrl
-        ? `&server=${encodeURIComponent(this.profile.customServerUrl)}`
-        : '';
-      const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(code)}${serverParam}`;
-      const onCopied = () => {
-        $('lobby-msg').textContent = `Einladungslink kopiert: ${inviteUrl}`;
-        const btn = $('btn-copy-invite');
-        btn.textContent = 'KOPIERT ✓';
-        window.setTimeout(() => {
-          btn.textContent = 'LINK KOPIEREN';
-        }, 2000);
-      };
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard
-          .writeText(inviteUrl)
-          .then(onCopied)
-          .catch(() => {
-            window.prompt('Einladungslink kopieren:', inviteUrl);
-          });
-      } else {
-        window.prompt('Einladungslink kopieren:', inviteUrl);
-      }
+    $('lobby-map-select').addEventListener('change', (e) => {
+      const m = (e.target as HTMLSelectElement).value as TacticalMapId;
+      this.profile.selectedMap = m;
+      saveProfile(this.profile);
+      this.net.setMap(m);
     });
-    $('btn-lobby-leave').addEventListener('click', () => {
-      this.net.leaveLobby();
-      this.activeLobby = null;
+    $('btn-lobby-ready').addEventListener('click', () => this.net.toggleReady());
+    $('btn-lobby-close-modal').addEventListener('click', () => {
       $('lobby-screen').classList.add('hidden');
       $('main-menu').classList.remove('hidden');
+      this.switchMenuTab('play');
     });
-    $('btn-lobby-loadout').addEventListener('click', () => this.openGunsmithModal());
+    $('btn-lobby-start').addEventListener('click', () => this.net.startMatch());
+    $('btn-copy-invite').addEventListener('click', () => this.copyActiveLobbyInviteLink());
+    $('btn-lobby-leave').addEventListener('click', () => this.leaveActiveLobby());
+    $('btn-lobby-loadout').addEventListener('click', () => {
+      $('lobby-screen').classList.add('hidden');
+      $('main-menu').classList.remove('hidden');
+      this.switchMenuTab('gunsmith');
+    });
 
     // In-match Freeze-Time Gunsmith Modal
     document.querySelectorAll<HTMLButtonElement>('.gs-tab').forEach((btn) => {
@@ -1130,6 +1315,251 @@ class DeadshiftApp {
 
     this.renderKeybindGrids();
     this.syncKeybindLabelsToUI();
+    if (this.session === 'menu' && this.activeLobby) {
+      this.net.sendLoadout(this.profile.loadout);
+    }
+    this.syncMenuSquadPodiums();
+  }
+
+  private findMeInLobby(lobby: LobbyState): LobbyPlayerInfo | undefined {
+    return (
+      lobby.players.find((p) => this.net.playerId && p.id === this.net.playerId) ??
+      lobby.players.find((p) => p.name === this.profile.name)
+    );
+  }
+
+  private amLobbyHost(lobby: LobbyState): boolean {
+    return Boolean(this.findMeInLobby(lobby)?.isHost);
+  }
+
+  private copyActiveLobbyInviteLink(): void {
+    const code = this.activeLobby?.code || this.net.roomCode;
+    if (!code) return;
+    const serverParam = this.profile.customServerUrl
+      ? `&server=${encodeURIComponent(this.profile.customServerUrl)}`
+      : '';
+    const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(code)}${serverParam}`;
+    const onCopied = () => {
+      $('lobby-msg').textContent = `Einladungslink kopiert: ${inviteUrl}`;
+      $('mp-status-text').textContent = `Einladungslink kopiert (Code ${code})!`;
+      for (const id of ['btn-copy-invite', 'btn-inline-copy']) {
+        const btn = document.getElementById(id);
+        if (!btn) continue;
+        const orig = btn.textContent;
+        btn.textContent = 'KOPIERT ✓';
+        window.setTimeout(() => {
+          btn.textContent = orig;
+        }, 2000);
+      }
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(inviteUrl)
+        .then(onCopied)
+        .catch(() => {
+          window.prompt('Einladungslink kopieren:', inviteUrl);
+        });
+    } else {
+      window.prompt('Einladungslink kopieren:', inviteUrl);
+    }
+  }
+
+  private leaveActiveLobby(): void {
+    this.net.leaveLobby();
+    this.activeLobby = null;
+    $('lobby-screen').classList.add('hidden');
+    $('main-menu').classList.remove('hidden');
+    this.updatePlayModeUI();
+  }
+
+  private podiumTagModels: Array<{
+    title: string;
+    crown: boolean;
+    sub: string;
+    badge: string;
+    badgeClass: 'is-ready' | 'is-wait' | 'is-invite';
+    inviteAction: 'none' | 'create_lobby' | 'copy_invite' | 'gunsmith';
+  }> = [];
+
+  /** Syncs the 3D Fortnite Sky-Island Squad Podiums + overhead nameplate data! */
+  private syncMenuSquadPodiums(): void {
+    const rank = getOperatorRank(this.profile.stats);
+    const heroWeaponName = WEAPONS[this.profile.loadout.primary].name;
+    const previewTeam = ($<HTMLSelectElement>('solo-team-select')?.value as TeamId) || 'defense';
+
+    if (this.activeLobby) {
+      const me = this.findMeInLobby(this.activeLobby);
+      const myTeam = me?.team ?? previewTeam;
+      this.renderer.setMenuHeroTeam(myTeam);
+      this.renderer.syncMenuShowcase(this.profile.loadout, this.menuGunsmithSlotForSync());
+
+      const others = this.activeLobby.players.filter((p) => p.id !== me?.id);
+      const p1 = others[0];
+      const p2 = others[1];
+
+      this.renderer.setMenuSquadCompanions([
+        p1
+          ? { active: true, team: p1.team, weapon: p1.primaryWeapon ?? 'vanguard' }
+          : { active: false, team: myTeam, weapon: 'vector9' },
+        p2
+          ? { active: true, team: p2.team, weapon: p2.primaryWeapon ?? 'marksman' }
+          : { active: true, team: myTeam, weapon: 'marksman' },
+      ]);
+
+      const meReady = Boolean(me?.ready || me?.isHost);
+      this.podiumTagModels = [
+        {
+          title: this.profile.name.toUpperCase(),
+          crown: Boolean(me?.isHost),
+          sub: `${heroWeaponName} · ${myTeam === 'attack' ? 'ATK' : 'DEF'}`,
+          badge: meReady ? '✓ BEREIT' : 'NICHT BEREIT',
+          badgeClass: meReady ? 'is-ready' : 'is-wait',
+          inviteAction: 'gunsmith',
+        },
+        p1
+          ? {
+              title: p1.name.toUpperCase(),
+              crown: p1.isHost,
+              sub: `${WEAPONS[p1.primaryWeapon ?? 'vanguard'].name} · ${p1.team === 'attack' ? 'ATK' : 'DEF'}`,
+              badge: p1.ready || p1.isHost ? '✓ BEREIT' : 'WARTET...',
+              badgeClass: p1.ready || p1.isHost ? 'is-ready' : 'is-wait',
+              inviteAction: 'none',
+            }
+          : {
+              title: '+ FREUND EINLADEN',
+              crown: false,
+              sub: `RAUM-CODE: ${this.activeLobby.code}`,
+              badge: 'LINK KOPIEREN',
+              badgeClass: 'is-invite',
+              inviteAction: 'copy_invite',
+            },
+        p2
+          ? {
+              title: p2.name.toUpperCase(),
+              crown: p2.isHost,
+              sub: `${WEAPONS[p2.primaryWeapon ?? 'marksman'].name} · ${p2.team === 'attack' ? 'ATK' : 'DEF'}`,
+              badge: p2.ready || p2.isHost ? '✓ BEREIT' : 'WARTET...',
+              badgeClass: p2.ready || p2.isHost ? 'is-ready' : 'is-wait',
+              inviteAction: 'none',
+            }
+          : {
+              title: '[BOT] KRONOS',
+              crown: false,
+              sub: `BOT-FILL · ${this.activeLobby.botDifficulty.toUpperCase()}`,
+              badge: '✓ SQUAD-FILL',
+              badgeClass: 'is-ready',
+              inviteAction: 'none',
+            },
+      ];
+    } else {
+      const botWeapons: [PrimaryWeaponId, PrimaryWeaponId] =
+        this.profile.loadout.primary === 'vector9'
+          ? ['vanguard', 'marksman']
+          : ['vector9', 'marksman'];
+      const isPrivateIdle = this.selectedPlayMode === 'private';
+
+      this.renderer.setMenuSquadCompanions([
+        isPrivateIdle
+          ? { active: false, team: previewTeam, weapon: botWeapons[0] }
+          : { active: true, team: previewTeam, weapon: botWeapons[0] },
+        { active: true, team: previewTeam, weapon: botWeapons[1] },
+      ]);
+
+      this.podiumTagModels = [
+        {
+          title: this.profile.name.toUpperCase(),
+          crown: true,
+          sub: `${rank.code} · ${heroWeaponName}`,
+          badge: '✓ BEREIT',
+          badgeClass: 'is-ready',
+          inviteAction: 'gunsmith',
+        },
+        isPrivateIdle
+          ? {
+              title: '+ SQUAD EINLADEN',
+              crown: false,
+              sub: '3v3 PRIVATE SQUAD-LOBBY',
+              badge: 'RAUM STARTEN',
+              badgeClass: 'is-invite',
+              inviteAction: 'create_lobby',
+            }
+          : {
+              title: '[BOT] VEGA',
+              crown: false,
+              sub: `ENTRY · ${WEAPONS[botWeapons[0]].name}`,
+              badge: '✓ SQUAD-BOT',
+              badgeClass: 'is-ready',
+              inviteAction: 'create_lobby',
+            },
+        {
+          title: '[BOT] KRONOS',
+          crown: false,
+          sub: `SUPPORT · ${WEAPONS[botWeapons[1]].name}`,
+          badge: '✓ SQUAD-BOT',
+          badgeClass: 'is-ready',
+          inviteAction: 'create_lobby',
+        },
+      ];
+    }
+
+    this.renderPodiumTagContents();
+  }
+
+  private menuGunsmithSlotForSync(): 1 | 2 | 4 | 5 {
+    if (this.activeNavTab !== 'gunsmith') return 1;
+    if (this.gs3dCat === 'secondary') return 2;
+    if (this.gs3dCat === 'grenades') return this.gs3dGrenadePreviewSlot;
+    return 1;
+  }
+
+  private renderPodiumTagContents(): void {
+    for (let i = 0; i < 3; i++) {
+      const el = document.getElementById(`podium-tag-${i}`);
+      const m = this.podiumTagModels[i];
+      if (!el || !m) continue;
+      el.classList.toggle('podium-invite', m.inviteAction === 'copy_invite' || m.inviteAction === 'create_lobby');
+      el.innerHTML = `
+        <div class="pt-top">
+          ${m.crown ? '<span class="pt-crown">👑</span>' : ''}
+          <span>${this.esc(m.title)}</span>
+        </div>
+        <div class="pt-sub">${this.esc(m.sub)}</div>
+        <span class="pt-ready ${m.badgeClass}">${this.esc(m.badge)}</span>
+      `;
+      el.onclick = () => {
+        if (m.inviteAction === 'copy_invite') {
+          this.copyActiveLobbyInviteLink();
+        } else if (m.inviteAction === 'create_lobby') {
+          this.selectedPlayMode = 'private';
+          this.updatePlayModeUI();
+        } else if (m.inviteAction === 'gunsmith') {
+          this.switchMenuTab('gunsmith');
+        }
+      };
+    }
+  }
+
+  private updateSquadPodiumTagsScreenPos(): void {
+    const wrap = document.getElementById('squad-podium-tags');
+    if (!wrap) return;
+    if (this.activeNavTab !== 'play') {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    const coords = this.renderer.getSquadPodiumScreenPositions();
+    for (let i = 0; i < 3; i++) {
+      const el = document.getElementById(`podium-tag-${i}`);
+      const c = coords[i];
+      if (!el || !c) continue;
+      if (!c.visible) {
+        el.style.display = 'none';
+      } else {
+        el.style.display = 'block';
+        el.style.left = `${c.x.toFixed(1)}px`;
+        el.style.top = `${c.y.toFixed(1)}px`;
+      }
+    }
   }
 
   // =========================================================================
@@ -1418,6 +1848,10 @@ class DeadshiftApp {
       if (!me || !me.alive || me.grenadeCounts[1] > 0) this.activeSlot = 5;
     }
 
+    if (this.matchesAction(code, 'inspectWeapon')) {
+      this.renderer.triggerWeaponInspect();
+    }
+
     if (this.matchesAction(code, 'interact')) {
       if (me && !me.alive) {
         this.tryBotTakeover();
@@ -1474,6 +1908,7 @@ class DeadshiftApp {
         'KeyB',
         'KeyY',
         'KeyC',
+        'KeyI',
         'Tab',
         'Space',
         'Digit1',
@@ -1535,8 +1970,14 @@ class DeadshiftApp {
     this.localPlayerId = 'local_player';
     this.lastRecordedMatchKey = '';
 
+    const chosenMapId: TacticalMapId | undefined =
+      mode === 'shooting_range'
+        ? undefined
+        : resolveTacticalMapId(this.profile.selectedMap);
+
     this.localSim = new MatchSimulation({
       mode,
+      mapId: chosenMapId,
       botDifficulty: diff,
       humans: [
         {
@@ -1570,7 +2011,7 @@ class DeadshiftApp {
     $('range-telemetry').classList.toggle('hidden', mode !== 'shooting_range');
     if (mode === 'shooting_range') {
       $('range-telemetry').textContent =
-        `TESTBAHN 04 · [${this.keyLabel('gunsmith')}] Live-Gunsmith · Links: Wallbang-Station (Beton / Holz / Blech / Trockenbau)`;
+        `TESTBAHN 04 · [${this.keyLabel('gunsmith')}] Gunsmith · [${this.keyLabel('reload')}] 4-Stufen-Reload · [${this.keyLabel('inspectWeapon')}] Waffe inspizieren · Links: Wallbang-Station`;
     }
     this.crouchToggled = false;
     this.adsToggled = false;
@@ -1581,10 +2022,33 @@ class DeadshiftApp {
   private handleLobbyUpdate(lobby: LobbyState): void {
     this.activeLobby = lobby;
     if (this.session === 'online') return;
-    $('main-menu').classList.add('hidden');
-    $('lobby-screen').classList.remove('hidden');
+
+    this.selectedPlayMode = 'private';
+    $('inline-lobby-code').textContent = lobby.code;
     $('lobby-code-display').textContent = lobby.code;
     $<HTMLSelectElement>('lobby-diff-select').value = lobby.botDifficulty;
+    $<HTMLSelectElement>('lobby-map-select').value = lobby.mapId;
+
+    const me = this.findMeInLobby(lobby);
+    const atkPlayers = lobby.players.filter((p) => p.team === 'attack');
+    const defPlayers = lobby.players.filter((p) => p.team === 'defense');
+    const btnAtk = $('btn-inline-team-atk');
+    const btnDef = $('btn-inline-team-def');
+    btnAtk.textContent = `ATK (${atkPlayers.length}/3)`;
+    btnDef.textContent = `DEF (${defPlayers.length}/3)`;
+    btnAtk.classList.toggle('active-atk', me?.team === 'attack');
+    btnDef.classList.toggle('active-def', me?.team === 'defense');
+
+    $('inline-lobby-roster').innerHTML = lobby.players
+      .map(
+        (p) => `
+          <div class="ilp-member">
+            <span>${p.isHost ? '👑 ' : ''}${this.esc(p.name)} (${p.team === 'attack' ? 'ATK' : 'DEF'})</span>
+            <span style="color:${p.ready || p.isHost ? '#4ade80' : '#fbbf24'}">${p.ready || p.isHost ? '✓ BEREIT' : 'WARTET'}</span>
+          </div>
+        `
+      )
+      .join('');
 
     const renderTeamList = (team: TeamId, ulId: string) => {
       const ul = $(ulId);
@@ -1592,7 +2056,9 @@ class DeadshiftApp {
       const members = lobby.players.filter((p) => p.team === team);
       for (const m of members) {
         const li = document.createElement('li');
-        li.innerHTML = `<span>${this.esc(m.name)} ${m.isHost ? '★' : ''}</span><span>${m.connected ? 'BEREIT' : 'OFFLINE'}</span>`;
+        const wShort = WEAPONS[m.primaryWeapon ?? 'vanguard'].name.split(' ')[0];
+        const statusTxt = !m.connected ? 'OFFLINE' : m.ready || m.isHost ? '✓ BEREIT' : 'WARTET';
+        li.innerHTML = `<span>${this.esc(m.name)} ${m.isHost ? '👑' : ''} <small style="color:#94a3b8">[${wShort}]</small></span><span>${statusTxt}</span>`;
         ul.appendChild(li);
       }
       for (let i = members.length; i < 3; i++) {
@@ -1605,18 +2071,25 @@ class DeadshiftApp {
     renderTeamList('attack', 'lobby-list-attack');
     renderTeamList('defense', 'lobby-list-defense');
 
-    const amHost = lobby.players.some(
-      (p) => p.name === this.profile.name && p.isHost
-    );
+    const amHost = this.amLobbyHost(lobby);
     $('btn-lobby-start').classList.toggle('hidden', !amHost && lobby.players.length > 0);
+    $<HTMLSelectElement>('lobby-map-select').disabled = !amHost;
+    $<HTMLSelectElement>('lobby-diff-select').disabled = !amHost;
+    $('btn-lobby-ready').textContent = me?.ready ? 'BEREIT ✓' : 'BEREIT MELDEN';
+
+    // Keep user in the sunlit 3D Fortnite Squad Lobby so 3D teammates stand live on the podiums!
+    $('main-menu').classList.remove('hidden');
+    this.updatePlayModeUI();
+    this.renderMapDiscoveryGrid();
   }
 
-  private handleOnlineMatchStart(playerId: string): void {
+  private handleOnlineMatchStart(playerId: string, mapId?: TacticalMapId): void {
     this.localSim = null;
     this.session = 'online';
     this.localPlayerId = playerId;
     this.lastRecordedMatchKey = '';
-    this.activeMap = getMapById('werk_04');
+    const resolvedMapId = mapId ?? this.activeLobby?.mapId ?? 'haven_coast';
+    this.activeMap = getMapById(resolvedMapId);
     this.renderer.loadMap(this.activeMap);
     this.renderer.setMenuStageVisible(false);
 
@@ -1631,6 +2104,10 @@ class DeadshiftApp {
   }
 
   private handleOnlineSnapshot(snap: WorldSnapshot): void {
+    if (snap.mapId && this.activeMap.id !== snap.mapId) {
+      this.activeMap = getMapById(snap.mapId);
+      this.renderer.loadMap(this.activeMap);
+    }
     const prevRound = this.latestSnapshot?.roundNumber ?? 0;
     const prevAlive = this.getLocalPlayer()?.alive ?? false;
     this.latestSnapshot = snap;
@@ -1665,6 +2142,7 @@ class DeadshiftApp {
     this.adsToggled = false;
     this.localSim = null;
     this.latestSnapshot = null;
+    this.activeLobby = null;
     this.net.disconnect();
     this.session = 'menu';
     this.gunsmithModalOpen = false;
@@ -1929,6 +2407,7 @@ class DeadshiftApp {
 
     if (this.session === 'menu') {
       this.renderer.renderMenuFrame(dt);
+      this.updateSquadPodiumTagsScreenPos();
       requestAnimationFrame((t) => this.loop(t));
       return;
     }
@@ -2273,7 +2752,7 @@ class DeadshiftApp {
     $('match-end-modal').classList.remove('hidden');
     $('match-end-title').textContent = won ? 'EINSATZ ERFOLGREICH' : 'NIEDERLAGE';
     $('match-end-title').style.color = won ? '#4ade80' : '#f87171';
-    $('match-end-sub').textContent = `Endstand auf WERK 04 — Angreifer ${snap.scoreAttack} : ${snap.scoreDefense} Verteidiger`;
+    $('match-end-sub').textContent = `Endstand auf ${this.activeMap.name} — Angreifer ${snap.scoreAttack} : ${snap.scoreDefense} Verteidiger`;
     const hsPct = me.kills > 0 ? Math.round((me.headshots / me.kills) * 100) : 0;
     $('match-end-stats').innerHTML = `
       <div class="me-stat"><div class="v">${me.kills}</div><div class="k">KILLS</div></div>
@@ -2345,7 +2824,7 @@ class DeadshiftApp {
     renderDots('attack', 'alive-atk');
     renderDots('defense', 'alive-def');
     $('bomb-status-pill').classList.toggle('hidden', snap.bomb.status !== 'planted');
-    $('callout-label').textContent = viewer?.callout || 'WERK 04';
+    $('callout-label').textContent = viewer?.callout || this.activeMap.name;
 
     $('killfeed').innerHTML = snap.killFeed
       .slice(0, 5)
@@ -2737,6 +3216,7 @@ class DeadshiftApp {
   }
 
   private updateScoreboard(snap: WorldSnapshot): void {
+    $('sb-map-title').textContent = `${this.activeMap.name} — 3v3 BOMB/DEFUSE`;
     $('sb-score-summary').textContent = `${snap.scoreAttack} : ${snap.scoreDefense}`;
     const renderRows = (team: TeamId, elId: string) => {
       const list = snap.players

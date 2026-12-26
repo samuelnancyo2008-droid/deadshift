@@ -321,18 +321,17 @@ export class MaterialLibrary {
     return this.ownedMaterials.has(mat);
   }
 
-  /** Creates a dark industrial IBL environment map so metallic surfaces gleam realistically */
+  /** Creates a bright sunlit sky + warm bounce IBL environment map for crisp Fortnite/Valorant PBR reflections */
   public buildIndustrialEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     const envScene = new RoomEnvironment();
-    // Tint RoomEnvironment lights cooler/moodier for dark concrete facility reflections
     envScene.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshBasicMaterial) {
-        obj.material.color.multiplyScalar(0.55);
+        obj.material.color.multiply(new THREE.Color(1.05, 1.08, 1.15));
       }
     });
-    const rt = pmrem.fromScene(envScene, 0.04);
+    const rt = pmrem.fromScene(envScene, 0.035);
     pmrem.dispose();
     return rt.texture;
   }
@@ -375,13 +374,13 @@ export class MaterialLibrary {
       map,
       normalMap,
       normalScale: new THREE.Vector2(
-        material === 'concrete' ? 0.85 : isMetal ? 0.75 : 0.9,
-        material === 'concrete' ? 0.85 : isMetal ? 0.75 : 0.9
+        material === 'concrete' ? 0.34 : isMetal ? 0.42 : 0.45,
+        material === 'concrete' ? 0.34 : isMetal ? 0.42 : 0.45
       ),
       roughnessMap,
-      roughness: isMetal ? 0.48 : isFloor ? 0.92 : material === 'wood' ? 0.9 : 0.92,
-      metalness: isMetal ? 0.65 : 0.02,
-      envMapIntensity: isMetal ? 0.85 : 0.12,
+      roughness: isMetal ? 0.38 : isFloor ? 0.78 : material === 'wood' ? 0.76 : 0.82,
+      metalness: isMetal ? 0.62 : 0.03,
+      envMapIntensity: isMetal ? 1.05 : 0.32,
     });
     this.surfaceMatCache.set(cacheKey, created);
     this.ownedMaterials.add(created);
@@ -389,142 +388,117 @@ export class MaterialLibrary {
   }
 
   private buildSurfaceSets(): void {
-    // 1. Raw Industrial Formwork Concrete (Walls & Pillars) — 512x512
+    // 1. Clean Stylized-PBR Architectural Stone / Plaster / Concrete Panels (Valorant & Fortnite style — zero TV noise!)
     this.sets.set(
       'concrete',
-      this.generatePBRSet(512, 2.6, (x, y, s, rand) => {
-        // Multi-scale concrete aggregate + subtle formwork seam lines + tie-rod holes
-        const n1 = this.fbm(x * 0.03, y * 0.03);
-        const n2 = this.fbm(x * 0.14, y * 0.14);
-        const grain = (rand() - 0.5) * 0.09;
-        let h = 0.52 + (n1 - 0.5) * 0.25 + (n2 - 0.5) * 0.16 + grain;
-        let rough = 0.84 + (n1 - 0.5) * 0.14;
+      this.generatePBRSet(512, 0.95, (x, y, s) => {
+        const n1 = this.fbm(x * 0.014, y * 0.014);
+        const n2 = this.fbm(x * 0.045, y * 0.045);
+        let h = 0.54 + (n1 - 0.5) * 0.12 + (n2 - 0.5) * 0.05;
+        let rough = 0.76 + (n1 - 0.5) * 0.08;
 
-        // Formwork panel seams (horizontal every s/2, vertical at edge)
-        const seamH = y < 4 || Math.abs(y - s / 2) < 3 || y > s - 4;
-        const seamV = x < 3 || x > s - 4;
+        // Crisp architectural panel joints (clean beveled block lines!)
+        const seamH = y < 3 || Math.abs(y - s / 2) < 2 || y > s - 3;
+        const seamV = x < 2 || Math.abs(x - s / 2) < 2 || x > s - 3;
         if (seamH || seamV) {
-          h -= 0.34;
-          rough = 0.95;
+          h -= 0.22;
+          rough = 0.9;
         }
-        // Tie-rod dimples
-        for (const tx of [s * 0.18, s * 0.82]) {
-          for (const ty of [s * 0.25, s * 0.75]) {
-            const d = Math.hypot(x - tx, y - ty);
-            if (d < 8) {
-              h -= (1 - d / 8) * 0.38;
-              rough = 0.96;
-            }
-          }
-        }
-        // Subtle vertical water-streak grime
-        const grime = Math.max(0, this.fbm(x * 0.06, y * 0.012) - 0.58) * 0.45;
-        const lum = Math.max(0.28, Math.min(0.86, 0.56 + (h - 0.52) * 0.5 - grime));
-        return { r: lum * 0.96, g: lum * 0.99, b: lum * 1.03, h, rough };
+        const lum = Math.max(0.72, Math.min(0.98, 0.88 + (h - 0.54) * 0.28));
+        return { r: lum, g: lum, b: lum, h, rough };
       })
     );
 
-    // 2. Damp Concrete Floor (subtle specular puddles via roughness variation!) — 512x512
+    // 2. Crisp Architectural Plaza / Travertine / Marble Floor Tiles — 512x512 (zero noisy grain!)
     this.sets.set(
       'concrete_floor',
-      this.generatePBRSet(512, 2.2, (x, y, s, rand) => {
-        const n1 = this.fbm(x * 0.025, y * 0.025);
-        const n2 = this.fbm(x * 0.12, y * 0.12);
-        const damp = this.fbm(x * 0.015 + 11.3, y * 0.015 + 4.7);
-        let h = 0.5 + (n2 - 0.5) * 0.18 + (rand() - 0.5) * 0.07;
-        // Expansion concrete grid joints
-        const joint = x < 3 || y < 3 || Math.abs(x - s / 2) < 2 || Math.abs(y - s / 2) < 2;
-        if (joint) h -= 0.35;
-        // Realistic matte raw concrete with subtle tonal weathering (zero mirror-glare puddles!)
-        const isDamp = damp > 0.62;
-        const rough = joint ? 0.96 : isDamp ? 0.68 : 0.86 + (n1 - 0.5) * 0.1;
-        const lum = (isDamp ? 0.46 : 0.54) + (h - 0.5) * 0.35;
-        return { r: lum * 0.95, g: lum * 0.99, b: lum * 1.05, h, rough };
+      this.generatePBRSet(512, 0.85, (x, y, s) => {
+        const n1 = this.fbm(x * 0.018, y * 0.018);
+        const tileSize = s / 4;
+        const gx = x % tileSize;
+        const gy = y % tileSize;
+        const joint = gx < 2.5 || gy < 2.5;
+        let h = 0.52 + (n1 - 0.5) * 0.1;
+        if (joint) h -= 0.24;
+        const tileTone = ((Math.floor(x / tileSize) + Math.floor(y / tileSize)) % 2) * 0.025;
+        const rough = joint ? 0.92 : 0.7 + (n1 - 0.5) * 0.08;
+        const lum = (joint ? 0.74 : 0.89 + tileTone) + (h - 0.52) * 0.2;
+        return { r: lum, g: lum, b: lum, h, rough };
       })
     );
 
-    // 3. Industrial Diamond-Plate Steel Stairs — 256x256
+    // 3. Clean Anodized Ribbed Tactical Stairs — 256x256
     this.sets.set(
       'steel_stairs',
-      this.generatePBRSet(256, 3.2, (x, y, _s, rand) => {
+      this.generatePBRSet(256, 1.35, (x, y) => {
         const gx = (x % 24) / 24 - 0.5;
         const gy = (y % 24) / 24 - 0.5;
         const parity = (Math.floor(x / 24) + Math.floor(y / 24)) % 2 === 0;
         const rx = parity ? gx + gy : gx - gy;
         const ry = parity ? gx - gy : gx + gy;
-        const tread = Math.abs(rx) < 0.22 && Math.abs(ry) < 0.09 ? 0.32 : 0;
-        const scratch = (rand() - 0.5) * 0.06;
-        const h = 0.45 + tread + scratch;
-        const rough = tread > 0 ? 0.32 : 0.54 + scratch;
-        const lum = 0.48 + tread * 0.35 + scratch;
-        return { r: lum * 0.92, g: lum * 0.99, b: lum * 1.08, h, rough };
+        const tread = Math.abs(rx) < 0.22 && Math.abs(ry) < 0.09 ? 0.22 : 0;
+        const h = 0.5 + tread;
+        const rough = tread > 0 ? 0.3 : 0.48;
+        const lum = 0.82 + tread * 0.16;
+        return { r: lum, g: lum, b: lum, h, rough };
       })
     );
 
-    // 4. Brushed Sheet Metal — 256x256
+    // 4. Sleek Brushed Architectural Metal Panels — 256x256
     this.sets.set(
       'metal',
-      this.generatePBRSet(256, 2.0, (x, y, s, rand) => {
-        const brush = this.fbm(x * 0.02, y * 0.45);
-        const rust = Math.max(0, this.fbm(x * 0.04 + 7, y * 0.04 + 2) - 0.64) * 1.5;
+      this.generatePBRSet(256, 0.9, (x, y, s) => {
+        const brush = this.fbm(x * 0.015, y * 0.28);
         const border = x < 4 || y < 4 || x > s - 5 || y > s - 5;
-        const h = 0.5 + (brush - 0.5) * 0.14 + (border ? 0.16 : 0) + (rand() - 0.5) * 0.04;
-        const rough = Math.min(0.95, 0.38 + rust * 0.55);
-        const base = 0.54 + (brush - 0.5) * 0.12;
-        return {
-          r: base * (1 - rust * 0.2) + rust * 0.42,
-          g: base * (1 - rust * 0.45) + rust * 0.18,
-          b: base * (1 - rust * 0.65) + rust * 0.08,
-          h,
-          rough,
-        };
+        const h = 0.5 + (brush - 0.5) * 0.09 + (border ? 0.14 : 0);
+        const rough = border ? 0.3 : 0.38 + (brush - 0.5) * 0.08;
+        const lum = 0.88 + (brush - 0.5) * 0.08;
+        return { r: lum, g: lum, b: lum, h, rough };
       })
     );
 
-    // 5. Weathered Industrial Wood Crate — 256x256
+    // 5. Smooth Stylized Cedar / Olive Wood Planks & Crates — 256x256
     this.sets.set(
       'wood',
-      this.generatePBRSet(256, 1.45, (x, y, s, rand) => {
-        const grain = this.fbm(x * 0.025, y * 0.26);
-        const plankGap = y % 42 < 3;
-        const frame = x < 18 || x > s - 19 || y < 18 || y > s - 19;
-        const diag = Math.abs(x - y) < 12;
-        let h = 0.5 + (grain - 0.5) * 0.22 + (rand() - 0.5) * 0.05;
-        if (plankGap && !frame) h -= 0.35;
-        if (frame || diag) h += 0.22;
-        const lum = 0.56 + (h - 0.5) * 0.42;
+      this.generatePBRSet(256, 1.0, (x, y, s) => {
+        const grain = this.fbm(x * 0.02, y * 0.18);
+        const plankGap = y % 42 < 2.5;
+        const frame = x < 16 || x > s - 17 || y < 16 || y > s - 17;
+        let h = 0.52 + (grain - 0.5) * 0.14;
+        if (plankGap && !frame) h -= 0.24;
+        if (frame) h += 0.15;
+        const lum = (plankGap && !frame ? 0.72 : 0.9) + (h - 0.52) * 0.22;
         return {
-          r: lum * 1.15,
-          g: lum * 0.92,
-          b: lum * 0.65,
+          r: lum * 1.03,
+          g: lum * 0.98,
+          b: lum * 0.92,
           h,
-          rough: frame ? 0.78 : 0.88,
+          rough: frame ? 0.68 : 0.78,
         };
       })
     );
 
-    // 6. Wet Industrial Gravel Yard — 256x256
+    // 6. Stylized Courtyard Ground (Turf / Snow / Sand / Fine Aggregate — clean neutral brightness!) — 256x256
     this.sets.set(
       'gravel',
-      this.generatePBRSet(256, 3.4, (x, y, _s, rand) => {
-        const pebbles = this.fbm(x * 0.22, y * 0.22);
-        const damp = this.fbm(x * 0.03 + 3, y * 0.03 + 8);
-        const h = pebbles * 0.7 + rand() * 0.3;
-        const lum = 0.32 + h * 0.32;
-        const rough = damp > 0.6 ? 0.48 : 0.9;
-        return { r: lum * 0.95, g: lum * 0.98, b: lum * 1.03, h, rough };
+      this.generatePBRSet(256, 0.95, (x, y) => {
+        const soft = this.fbm(x * 0.045, y * 0.045);
+        const micro = this.fbm(x * 0.14 + 3, y * 0.14 + 8);
+        const h = 0.5 + (soft - 0.5) * 0.18 + (micro - 0.5) * 0.08;
+        const lum = 0.88 + (h - 0.5) * 0.24;
+        return { r: lum, g: lum, b: lum, h, rough: 0.84 };
       })
     );
 
-    // 7. Drywall Office Partition — 256x256
+    // 7. Smooth Architectural Partition Panel — 256x256
     this.sets.set(
       'drywall',
-      this.generatePBRSet(256, 1.4, (x, y, s, rand) => {
-        const plaster = this.fbm(x * 0.06, y * 0.06);
+      this.generatePBRSet(256, 0.75, (x, y, s) => {
+        const plaster = this.fbm(x * 0.035, y * 0.035);
         const seam = x < 3 || x > s - 4;
-        const h = 0.52 + (plaster - 0.5) * 0.1 + (rand() - 0.5) * 0.04 - (seam ? 0.24 : 0);
-        const lum = 0.68 + (h - 0.52) * 0.3;
-        return { r: lum * 1.0, g: lum * 1.01, b: lum * 0.97, h, rough: 0.9 };
+        const h = 0.52 + (plaster - 0.5) * 0.06 - (seam ? 0.18 : 0);
+        const lum = 0.9 + (h - 0.52) * 0.2;
+        return { r: lum, g: lum, b: lum, h, rough: 0.82 };
       })
     );
 

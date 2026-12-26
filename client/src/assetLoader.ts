@@ -73,7 +73,8 @@ export class DeadshiftAssetLoader {
         for (const m of list) {
           if (m) {
             if (m instanceof THREE.MeshStandardMaterial) {
-              m.envMapIntensity = Math.max(m.envMapIntensity ?? 1.0, 1.35);
+              m.envMapIntensity = Math.max(m.envMapIntensity ?? 1.0, 1.58);
+              m.roughness = Math.max(0.18, Math.min(0.86, m.roughness * 0.92));
             }
             this.cachedMaterials.add(m);
           }

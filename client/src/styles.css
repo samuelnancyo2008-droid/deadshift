@@ -53,8 +53,8 @@ body,
   top: 0;
   left: 0;
   right: 0;
-  height: 112px;
-  background: linear-gradient(180deg, rgba(6, 9, 14, 0.92) 0%, rgba(6, 9, 14, 0.48) 65%, transparent 100%);
+  height: 92px;
+  background: linear-gradient(180deg, rgba(11, 25, 48, 0.56) 0%, rgba(11, 25, 48, 0.16) 65%, transparent 100%);
   pointer-events: none;
 }
 
@@ -63,23 +63,23 @@ body,
   bottom: 0;
   left: 0;
   right: 0;
-  height: 140px;
-  background: linear-gradient(0deg, rgba(6, 9, 14, 0.9) 0%, rgba(6, 9, 14, 0.35) 60%, transparent 100%);
+  height: 108px;
+  background: linear-gradient(0deg, rgba(9, 18, 34, 0.52) 0%, rgba(9, 18, 34, 0.12) 62%, transparent 100%);
   pointer-events: none;
 }
 
-/* TOP BAR */
+/* TOP BAR — FORTNITE / VALORANT VIBRANT GLASS */
 #aaa-topbar {
   position: relative;
   z-index: 2;
-  height: 68px;
-  padding: 0 28px;
+  height: 66px;
+  padding: 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-  background: rgba(8, 12, 18, 0.62);
-  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(90deg, rgba(11, 22, 40, 0.76), rgba(14, 31, 56, 0.64), rgba(11, 22, 40, 0.76));
+  backdrop-filter: blur(12px);
   pointer-events: auto;
 }
 
@@ -121,44 +121,40 @@ body,
 
 .topbar-nav {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   height: 100%;
-  gap: 4px;
+  gap: 6px;
 }
 
 .nav-tab {
   position: relative;
   background: transparent;
   border: none;
-  color: var(--text-dim);
+  color: rgba(241, 245, 249, 0.84);
   font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  padding: 0 20px;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  padding: 9px 16px;
+  border-radius: 6px;
   cursor: pointer;
-  transition: color 0.14s ease, background 0.14s ease;
+  transform: skewX(-8deg);
+  transition: color 0.14s ease, background 0.14s ease, transform 0.12s ease;
 }
 
 .nav-tab:hover {
-  color: #f8fafc;
-  background: rgba(255, 255, 255, 0.04);
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .nav-tab.active {
-  color: #f8fafc;
-  background: linear-gradient(180deg, transparent 40%, rgba(245, 158, 11, 0.12) 100%);
+  color: #09111e;
+  background: linear-gradient(135deg, #fde047 0%, #fbbf24 60%, #f59e0b 100%);
+  box-shadow: 0 4px 18px rgba(251, 191, 36, 0.45);
 }
 
 .nav-tab.active::after {
-  content: '';
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 0;
-  height: 3px;
-  background: var(--amber);
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.8);
+  display: none;
 }
 
 .topbar-profile {
@@ -204,19 +200,114 @@ body,
   pointer-events: none;
 }
 
-/* TAB 1: EINSATZ (LEFT MODE RAIL + BOTTOM-RIGHT DEPLOY CTA) */
-.play-left-rail {
+/* ========================================================================= */
+/* TAB 1: FORTNITE 3D SQUAD LOBBY — FLOATING PODIUM TAGS & PLAY DOCK         */
+/* ========================================================================= */
+.squad-podium-tags {
   position: absolute;
-  top: 24px;
-  left: 28px;
-  bottom: 24px;
-  width: 356px;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.podium-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  min-width: 154px;
+  max-width: 214px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(11, 23, 42, 0.86), rgba(9, 17, 32, 0.78));
+  border: 1.5px solid rgba(56, 189, 248, 0.52);
+  box-shadow: 0 8px 22px rgba(4, 12, 24, 0.42);
+  backdrop-filter: blur(8px);
+  text-align: center;
+  pointer-events: auto;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.podium-tag.podium-hero {
+  border-color: rgba(251, 191, 36, 0.85);
+  box-shadow: 0 8px 26px rgba(245, 158, 11, 0.28);
+}
+
+.podium-tag.podium-invite {
+  cursor: pointer;
+  border-style: dashed;
+  border-color: rgba(56, 189, 248, 0.8);
+  background: linear-gradient(180deg, rgba(14, 38, 68, 0.82), rgba(10, 25, 46, 0.74));
+}
+.podium-tag.podium-invite:hover {
+  border-color: #fde047;
+  transform: translate(-50%, -103%) scale(1.03);
+}
+
+.pt-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.pt-crown {
+  color: #fde047;
+  font-size: 12px;
+}
+
+.pt-sub {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #bae6fd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-ready {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+.pt-ready.is-ready {
+  background: rgba(34, 197, 94, 0.24);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.55);
+}
+.pt-ready.is-wait {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+.pt-ready.is-invite {
+  background: rgba(56, 189, 248, 0.24);
+  color: #e0f2fe;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+}
+
+/* COMPACT TOP-LEFT LOCKER & ACTIVE SQUAD ROOM HUD */
+.fn-left-hud {
+  position: absolute;
+  top: 18px;
+  left: 22px;
+  width: 248px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   pointer-events: auto;
-  overflow-y: auto;
-  padding-right: 4px;
+  z-index: 3;
 }
 
 .rail-kicker {
@@ -224,102 +315,156 @@ body,
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.2em;
-  color: var(--amber);
+  color: var(--amber-bright);
 }
 
-.mode-stack {
+.faction-preview-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(11, 22, 38, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  backdrop-filter: blur(10px);
+}
+.fpc-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #cbd5e1;
+}
+
+.inline-lobby-panel {
+  background: linear-gradient(180deg, rgba(11, 25, 45, 0.9), rgba(9, 18, 32, 0.88));
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  border-radius: 10px;
+  padding: 11px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(3, 10, 22, 0.45);
 }
-
-.mode-tile {
-  text-align: left;
-  background: rgba(10, 15, 22, 0.78);
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid rgba(148, 163, 184, 0.35);
-  border-radius: 6px;
-  padding: 13px 14px;
-  color: var(--text-main);
-  cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: transform 0.1s ease, border-color 0.14s ease, background 0.14s ease;
-}
-
-.mode-tile:hover {
-  background: rgba(17, 25, 36, 0.88);
-  border-color: var(--border-strong);
-  transform: translateX(3px);
-}
-
-.mode-tile.active {
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.18), rgba(12, 18, 26, 0.88));
-  border-color: rgba(245, 158, 11, 0.45);
-  border-left: 4px solid var(--amber);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
-}
-
-.mt-head {
+.ilp-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+  align-items: flex-start;
+  gap: 6px;
 }
-
-.mt-title {
-  font-weight: 900;
-  font-size: 14px;
-  letter-spacing: 0.08em;
-}
-
-.mt-tag {
+.ilp-kicker {
   font-family: var(--font-mono);
   font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  padding: 2px 6px;
-  border-radius: 3px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #4ade80;
 }
-.tag-amber { background: rgba(245, 158, 11, 0.2); color: var(--amber-bright); }
-.tag-green { background: rgba(74, 222, 128, 0.18); color: var(--green); }
-.tag-cyan { background: rgba(56, 189, 248, 0.18); color: var(--cyan); }
-
-.mt-desc {
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--text-dim);
+.ilp-code-row {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+.ilp-code-row b {
+  color: #fde047;
+  font-size: 14px;
+  letter-spacing: 0.16em;
+}
+.ilp-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+.btn-xs {
+  padding: 5px 8px;
+  font-size: 10px;
+  border-radius: 5px;
+}
+.ilp-team-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ilp-team-btn {
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ilp-team-btn.active-atk {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+}
+.ilp-team-btn.active-def {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.22);
+  color: #bae6fd;
+}
+.ilp-roster {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.ilp-member {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .mode-config-box {
-  background: rgba(10, 15, 22, 0.82);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  padding: 12px 14px;
-  backdrop-filter: blur(8px);
+  width: 100%;
+  background: rgba(11, 22, 38, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  padding: 10px 12px;
+  backdrop-filter: blur(10px);
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.cfg-inline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
+}
+.cfg-inline-row .field-label {
+  margin-bottom: 0;
+  white-space: nowrap;
 }
 
 .cfg-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 8px;
 }
 
 .cfg-rules-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 .cfg-rules-strip span {
   font-family: var(--font-mono);
-  font-size: 10px;
-  color: #cbd5e1;
-  background: rgba(255, 255, 255, 0.06);
-  padding: 3px 7px;
-  border-radius: 3px;
+  font-size: 9.5px;
+  color: #e2e8f0;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  padding: 2.5px 6px;
+  border-radius: 4px;
 }
 
 .cfg-note {
@@ -329,143 +474,416 @@ body,
 }
 
 .loadout-mini-card {
-  margin-top: auto;
   text-align: left;
-  background: rgba(10, 15, 22, 0.82);
-  border: 1px solid rgba(56, 189, 248, 0.3);
-  border-radius: 6px;
-  padding: 12px 14px;
+  background: linear-gradient(145deg, rgba(11, 24, 44, 0.84), rgba(15, 32, 56, 0.78));
+  border: 1.5px solid rgba(56, 189, 248, 0.48);
+  border-radius: 10px;
+  padding: 11px 13px;
   color: var(--text-main);
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: border-color 0.14s ease, background 0.14s ease;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 22px rgba(3, 10, 22, 0.32);
+  transition: border-color 0.14s ease, transform 0.12s ease;
 }
 .loadout-mini-card:hover {
-  border-color: var(--amber);
-  background: rgba(18, 26, 36, 0.9);
+  border-color: #fde047;
+  transform: translateY(-1px);
 }
 .lmc-top {
   display: flex;
   justify-content: space-between;
   font-family: var(--font-mono);
   font-size: 9px;
-  letter-spacing: 0.12em;
-  color: var(--cyan);
+  letter-spacing: 0.1em;
+  color: #7dd3fc;
 }
-.lmc-edit { color: var(--amber-bright); font-weight: 800; }
+.lmc-edit { color: #fde047; font-weight: 800; }
 .lmc-weapon {
   margin-top: 4px;
   font-size: 15px;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
 }
 .lmc-mods {
   margin-top: 2px;
   font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-dim);
+  font-size: 9.5px;
+  color: #cbd5e1;
 }
 
-/* CENTER-RIGHT 3D OPERATOR CONTROLS */
+/* CENTER-BOTTOM 3D STAGE HINT */
 .stage-controls-bar {
   position: absolute;
-  bottom: 30px;
-  right: 344px;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 10px;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .stage-hint {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   letter-spacing: 0.12em;
-  color: rgba(203, 213, 225, 0.72);
-  background: rgba(9, 13, 18, 0.65);
-  border: 1px solid var(--border-subtle);
-  padding: 6px 10px;
-  border-radius: 4px;
+  color: rgba(241, 245, 249, 0.9);
+  background: rgba(11, 23, 42, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 5px 12px;
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
 }
 
 .faction-preview-toggle {
   display: flex;
-  background: rgba(9, 13, 18, 0.75);
-  border: 1px solid var(--border-subtle);
-  border-radius: 5px;
+  background: rgba(8, 15, 28, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
   padding: 2px;
 }
 .fpt-btn {
   background: transparent;
   border: none;
-  color: var(--text-dim);
+  color: #94a3b8;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: 0.1em;
-  padding: 5px 10px;
+  letter-spacing: 0.08em;
+  padding: 4px 8px;
   border-radius: 4px;
   cursor: pointer;
 }
 .fpt-btn.active {
-  background: rgba(255, 255, 255, 0.12);
-  color: #f8fafc;
+  background: linear-gradient(135deg, #38bdf8, #0284c7);
+  color: #061220;
 }
 
-/* BOTTOM-RIGHT ICONIC DEPLOY CTA */
-.play-cta-dock {
+/* BOTTOM-RIGHT FORTNITE PLAY & MAP DISCOVERY DOCK */
+.play-cta-dock.fn-play-dock {
   position: absolute;
-  right: 28px;
-  bottom: 26px;
+  right: 22px;
+  bottom: 20px;
+  width: 332px;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: stretch;
   gap: 8px;
   pointer-events: auto;
+  z-index: 3;
+}
+
+.fn-mode-pills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: rgba(11, 22, 38, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 9px;
+  backdrop-filter: blur(10px);
+}
+
+.mode-tile {
+  text-align: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 7px 4px;
+  color: #cbd5e1;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.mode-tile:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+.mode-tile.active {
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+  color: #061322;
+  box-shadow: 0 3px 12px rgba(56, 189, 248, 0.38);
+}
+
+/* FORTNITE MAP DISCOVERY CARD ABOVE PLAY BUTTON */
+.fn-map-card {
+  width: 100%;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.34);
+  border-radius: 11px;
+  overflow: hidden;
+  background: rgba(11, 22, 38, 0.9);
+  color: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 10px 26px rgba(4, 12, 26, 0.42);
+  transition: transform 0.12s ease, border-color 0.14s ease;
+}
+.fn-map-card:hover {
+  transform: translateY(-2px);
+  border-color: #fde047;
+}
+.fn-map-art {
+  height: 54px;
+  padding: 8px 11px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  background: linear-gradient(125deg, #0284c7, #38bdf8, #f59e0b);
+}
+.fn-map-code {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(7, 15, 28, 0.68);
+  color: #f8fafc;
+}
+.fn-map-change {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(253, 224, 71, 0.95);
+  color: #09111e;
+}
+.fn-map-body {
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fn-map-title {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+}
+.fn-map-loc {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #93c5fd;
+}
+.fn-map-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
 }
 
 .cta-status {
-  min-height: 18px;
+  min-height: 16px;
   font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--amber-bright);
-  text-shadow: 0 1px 6px #000;
+  font-size: 11px;
+  text-align: right;
+  color: #fef08a;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 
 .btn-deploy {
-  min-width: 290px;
-  padding: 16px 28px;
-  border: none;
+  width: 100%;
+  padding: 15px 24px;
+  border: 2px solid #fef08a;
+  border-radius: 10px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 48%, #ea580c 100%);
-  color: #090d13;
-  clip-path: polygon(0 0, 100% 0, 95% 100%, 0 100%);
-  box-shadow: 0 10px 34px rgba(245, 158, 11, 0.34);
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: linear-gradient(180deg, #fde047 0%, #facc15 52%, #f59e0b 100%);
+  color: #07101d;
+  transform: skewX(-6deg);
+  box-shadow: 0 12px 32px rgba(250, 204, 21, 0.44), inset 0 2px 0 rgba(255, 255, 255, 0.65);
   transition: transform 0.1s ease, filter 0.14s ease;
 }
+.btn-deploy.is-ready-state {
+  border-color: #bbf7d0;
+  background: linear-gradient(180deg, #4ade80 0%, #22c55e 55%, #16a34a 100%);
+  box-shadow: 0 12px 32px rgba(34, 197, 94, 0.42);
+}
 .btn-deploy:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.08);
+  transform: skewX(-6deg) translateY(-2px) scale(1.01);
+  filter: brightness(1.06);
 }
 .btn-deploy:active {
-  transform: translateY(0);
+  transform: skewX(-6deg) translateY(0);
 }
 #deploy-cta-label {
-  font-size: 19px;
+  font-size: 22px;
   font-weight: 900;
   letter-spacing: 0.14em;
-  line-height: 1.1;
+  line-height: 1.05;
 }
 #deploy-cta-sub {
   margin-top: 3px;
   font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 900;
   letter-spacing: 0.1em;
-  opacity: 0.8;
+  opacity: 0.86;
+}
+
+/* ========================================================================= */
+/* TAB 2B: FORTNITE MAP DISCOVERY 6-MAP GRID                                 */
+/* ========================================================================= */
+.map-discovery-shell {
+  position: absolute;
+  inset: 18px 24px 22px 24px;
+  background: linear-gradient(180deg, rgba(10, 22, 40, 0.9), rgba(8, 16, 30, 0.92));
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  padding: 20px 24px;
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+.mds-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  padding-bottom: 12px;
+}
+
+.mds-title {
+  margin: 3px 0 0;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.discovery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.dmap-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(13, 25, 44, 0.92);
+  border: 2px solid rgba(148, 163, 184, 0.26);
+  color: #f8fafc;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.dmap-card:hover {
+  transform: translateY(-3px);
+  border-color: #7dd3fc;
+  box-shadow: 0 12px 28px rgba(4, 12, 24, 0.55);
+}
+.dmap-card.selected {
+  border-color: #fde047;
+  box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.35), 0 14px 32px rgba(250, 204, 21, 0.24);
+}
+
+.dmap-banner {
+  height: 92px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+}
+.dmap-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.dmap-code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(7, 13, 24, 0.72);
+}
+.dmap-active-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: #fde047;
+  color: #08111e;
+}
+.dmap-biome {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+
+.dmap-content {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+}
+.dmap-name {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+}
+.dmap-loc {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #93c5fd;
+}
+.dmap-desc {
+  font-size: 11.8px;
+  line-height: 1.42;
+  color: #cbd5e1;
+}
+.dmap-tags {
+  margin-top: auto;
+  padding-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.dmap-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 2.5px 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+}
+
+.lobby-footer-selects {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 /* ========================================================================= */

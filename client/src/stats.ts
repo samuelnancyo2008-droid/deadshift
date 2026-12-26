@@ -1,6 +1,8 @@
 import {
   DEFAULT_LOADOUT,
+  isValidTacticalMapId,
   sanitizeLoadout,
+  type MapIdOrRandom,
   type PlayerLoadout,
 } from '@deadshift/shared';
 import {
@@ -33,6 +35,7 @@ export interface LocalProfile {
   keybindSchemaVersion?: number;
   toggleCrouch: boolean;
   toggleAds: boolean;
+  selectedMap: MapIdOrRandom;
   customServerUrl: string;
   stats: {
     matchesPlayed: number;
@@ -77,6 +80,7 @@ export function loadProfile(): LocalProfile {
     keybindSchemaVersion: CURRENT_KEYBIND_SCHEMA_VERSION,
     toggleCrouch: false,
     toggleAds: false,
+    selectedMap: 'haven_coast',
     customServerUrl: '',
     stats: {
       matchesPlayed: 0,
@@ -144,6 +148,10 @@ export function loadProfile(): LocalProfile {
       keybindSchemaVersion: CURRENT_KEYBIND_SCHEMA_VERSION,
       toggleCrouch: Boolean(parsed.toggleCrouch),
       toggleAds: Boolean(parsed.toggleAds),
+      selectedMap:
+        parsed.selectedMap === 'random' || isValidTacticalMapId(parsed.selectedMap)
+          ? parsed.selectedMap
+          : fallback.selectedMap,
       customServerUrl:
         typeof parsed.customServerUrl === 'string'
           ? parsed.customServerUrl.trim().replace(/\/+$/, '')

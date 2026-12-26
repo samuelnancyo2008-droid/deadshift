@@ -2,14 +2,17 @@ import {
   DEFAULT_LOADOUT,
   MATCH_RULES,
   MatchSimulation,
+  resolveTacticalMapId,
   sanitizeLoadout,
   type BotCommandType,
   type BotDifficulty,
   type LobbyPlayerInfo,
   type LobbyState,
+  type MapIdOrRandom,
   type PlayerInput,
   type PlayerLoadout,
   type SimEvent,
+  type TacticalMapId,
   type TeamId,
 } from '@deadshift/shared';
 import type { Server, Socket } from 'socket.io';
@@ -21,6 +24,7 @@ export interface RoomMember {
   name: string;
   team: TeamId;
   loadout: PlayerLoadout;
+  ready: boolean;
   isHost: boolean;
   connected: boolean;
   disconnectedAt: number | null;
@@ -28,6 +32,7 @@ export interface RoomMember {
 
 export class GameRoom {
   public readonly code: string;
+  public mapId: TacticalMapId;
   public botDifficulty: BotDifficulty;
   public members: RoomMember[] = [];
   public sim: MatchSimulation | null = null;
@@ -42,10 +47,12 @@ export class GameRoom {
     io: Server,
     code: string,
     botDifficulty: BotDifficulty,
-    onEmpty: (code: string) => void
+    onEmpty: (code: string) => void,
+    initialMap?: MapIdOrRandom | string
   ) {
     this.io = io;
     this.code = code;
+    this.mapId = resolveTacticalMapId(initialMap);
     this.botDifficulty = botDifficulty;
     this.onEmpty = onEmpty;
   }
@@ -70,6 +77,7 @@ export class GameRoom {
         params.socket.emit('match:started', {
           playerId: existing.id,
           roomCode: this.code,
+          mapId: this.sim.map.id as TacticalMapId,
         });
         params.socket.emit('match:snapshot', this.sim.getSnapshot());
         this.io.to(this.code).emit('match:status', `${existing.name} ist wieder verbunden!`);
@@ -104,6 +112,7 @@ export class GameRoom {
       name: (params.name || 'Operator').trim().slice(0, 16),
       team,
       loadout: sanitizeLoadout(params.loadout ?? DEFAULT_LOADOUT),
+      ready: true,
       isHost: this.members.length === 0,
       connected: true,
       disconnectedAt: null,
@@ -132,12 +141,30 @@ export class GameRoom {
     this.broadcastLobby();
   }
 
+  public setMap(socketId: string, mapChoice: MapIdOrRandom | string): void {
+    if (this.sim) return;
+    const m = this.members.find((x) => x.socketId === socketId);
+    if (!m?.isHost) return;
+    this.mapId = resolveTacticalMapId(mapChoice);
+    this.broadcastLobby();
+  }
+
+  public setReady(socketId: string, ready?: boolean): void {
+    if (this.sim) return;
+    const m = this.members.find((x) => x.socketId === socketId);
+    if (!m) return;
+    m.ready = typeof ready === 'boolean' ? ready : !m.ready;
+    this.broadcastLobby();
+  }
+
   public updateLoadout(socketId: string, raw: Partial<PlayerLoadout>): void {
     const m = this.members.find((x) => x.socketId === socketId);
     if (!m) return;
     m.loadout = sanitizeLoadout(raw);
     if (this.sim) {
       this.sim.updateLoadout(m.id, m.loadout);
+    } else {
+      this.broadcastLobby();
     }
   }
 
@@ -151,6 +178,7 @@ export class GameRoom {
 
     this.sim = new MatchSimulation({
       mode: 'bomb_defuse',
+      mapId: this.mapId,
       botDifficulty: this.botDifficulty,
       humans: this.members.map((m) => ({
         id: m.id,
@@ -165,6 +193,7 @@ export class GameRoom {
       this.io.to(m.socketId).emit('match:started', {
         playerId: m.id,
         roomCode: this.code,
+        mapId: this.mapId,
       });
     }
 
@@ -260,13 +289,15 @@ export class GameRoom {
       id: m.id,
       name: m.name,
       team: m.team,
-      ready: true,
+      ready: m.ready,
       isHost: m.isHost,
       connected: m.connected,
+      primaryWeapon: m.loadout.primary,
     }));
     return {
       code: this.code,
       mode: 'bomb_defuse',
+      mapId: this.mapId,
       botDifficulty: this.botDifficulty,
       inMatch: this.sim !== null,
       players,

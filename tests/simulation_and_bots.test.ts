@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_TACTICAL_MAP_IDS,
   computeEffectiveWeaponStats,
   createShootingRangeMap,
   createWerk04Map,
   expandStairsToBoxes,
   findWaypointPath,
+  getMapById,
   getPlayerEyePosition,
   hasLineOfSight,
   MATCH_RULES,
   MatchSimulation,
   movePlayer,
   raycastAABB,
+  TACTICAL_MAPS,
   vec3Len,
   vec3Norm,
   vec3Sub,
@@ -522,5 +525,137 @@ describe('DEADSHIFT WERK 04 Map, Hardcore Bomb/Defuse Rules & Tactical Bot AI', 
       false
     );
     expect(resAfterCrateDrop.movedDist).toBeGreaterThan(0.01);
+  });
+
+  it('validates all 6 competitive 3v3 maps (0 blocked waypoint edges, full A* paths, and zero-jump climbing on every X & Z staircase)', () => {
+    expect(ALL_TACTICAL_MAP_IDS).toHaveLength(6);
+    expect(TACTICAL_MAPS).toHaveLength(6);
+    const wStats = computeEffectiveWeaponStats('vanguard');
+    const allBlockedEdges: string[] = [];
+    const allStairFailures: string[] = [];
+
+    for (const mapId of ALL_TACTICAL_MAP_IDS) {
+      const map = getMapById(mapId);
+      expect(map.id).toBe(mapId);
+      expect(map.theme).toBeTruthy();
+      expect(map.props?.length ?? 0).toBeGreaterThan(0);
+      expect(map.bombsites).toHaveLength(2);
+      expect(map.stairs.length).toBeGreaterThanOrEqual(4);
+      expect(map.attackSpawns).toHaveLength(3);
+      expect(map.defenseSpawns).toHaveLength(3);
+
+      // 1. Every undirected bot waypoint edge must be 100% clear of solid non-floor map boxes
+      const byId = new Map(map.waypoints.map((w) => [w.id, w]));
+      for (const a of map.waypoints) {
+        for (const nId of a.neighbors) {
+          if (a.id >= nId) continue;
+          const b = byId.get(nId);
+          expect(b, `${mapId}: missing neighbor ${nId} from ${a.id}`).toBeTruthy();
+          const p1 = { x: a.pos.x, y: a.pos.y + 0.9, z: a.pos.z };
+          const p2 = { x: b!.pos.x, y: b!.pos.y + 0.9, z: b!.pos.z };
+          const diff = vec3Sub(p2, p1);
+          const dist = vec3Len(diff);
+          const dir = vec3Norm(diff);
+          for (const bx of map.boxes) {
+            if (bx.visualOnly || bx.tag === 'floor') continue;
+            const hit = raycastAABB(p1, dir, dist - 0.05, bx);
+            if (hit) {
+              allBlockedEdges.push(`${mapId}: ${a.id} -> ${b!.id} blocked by ${bx.id}`);
+            }
+          }
+        }
+      }
+
+      // 2. Full A* bot path connectivity from Attack & Defense spawns to Site A & Site B
+      const atkNode = map.waypoints.find((w) => w.tags?.includes('attack_spawn'))!;
+      const defNode = map.waypoints.find((w) => w.tags?.includes('defense_spawn'))!;
+      const siteANode = map.waypoints.find((w) => w.tags?.includes('site_a'))!;
+      const siteBNode = map.waypoints.find((w) => w.tags?.includes('site_b'))!;
+      expect(atkNode, `${mapId}: missing attack_spawn node`).toBeTruthy();
+      expect(defNode, `${mapId}: missing defense_spawn node`).toBeTruthy();
+      expect(siteANode, `${mapId}: missing site_a node`).toBeTruthy();
+      expect(siteBNode, `${mapId}: missing site_b node`).toBeTruthy();
+
+      expect(findWaypointPath(map, atkNode.id, siteANode.id).length, `${mapId}: atk->A`).toBeGreaterThan(2);
+      expect(findWaypointPath(map, atkNode.id, siteBNode.id).length, `${mapId}: atk->B`).toBeGreaterThan(2);
+      expect(findWaypointPath(map, defNode.id, siteANode.id).length, `${mapId}: def->A`).toBeGreaterThan(2);
+      expect(findWaypointPath(map, defNode.id, siteBNode.id).length, `${mapId}: def->B`).toBeGreaterThan(2);
+
+      // 3. Full 3v3 MatchSimulation boot & zero-jump climb on EVERY staircase (axis 'x' and 'z')
+      const sim = new MatchSimulation({
+        mode: 'bomb_defuse',
+        mapId,
+        botDifficulty: 'tactician',
+        humans: [{ id: 'tester', name: 'Tester', team: 'attack' }],
+        fillWithBots: true,
+        seed: 505,
+      });
+      expect(sim.map.id).toBe(mapId);
+      expect(sim.players).toHaveLength(6);
+
+      const p = sim.players[0];
+      for (const s of map.stairs) {
+        let startX = (s.minX + s.maxX) * 0.5;
+        let startZ = (s.minZ + s.maxZ) * 0.5;
+        let yaw = 0;
+
+        if (s.axis === 'z') {
+          if (s.ascendDir === -1) {
+            startZ = s.maxZ + 0.55;
+            yaw = 0; // -Z
+          } else {
+            startZ = s.minZ - 0.55;
+            yaw = Math.PI; // +Z
+          }
+        } else {
+          if (s.ascendDir === 1) {
+            startX = s.minX - 0.55;
+            yaw = -Math.PI / 2; // +X
+          } else {
+            startX = s.maxX + 0.55;
+            yaw = Math.PI / 2; // -X
+          }
+        }
+
+        p.pos = { x: startX, y: s.yStart, z: startZ };
+        p.vel = { x: 0, y: 0, z: 0 };
+        p.onGround = true;
+        p.crouchAmount = 0;
+
+        const stairSpan = s.axis === 'z' ? s.maxZ - s.minZ : s.maxX - s.minX;
+        const targetTravel = stairSpan + 1.2;
+
+        for (let tick = 0; tick < 180; tick++) {
+          const traveled =
+            s.axis === 'z'
+              ? Math.abs(p.pos.z - startZ)
+              : Math.abs(p.pos.x - startX);
+          const reachedLanding = traveled >= targetTravel;
+          movePlayer(
+            map,
+            p,
+            idleInput({
+              yaw,
+              moveForward: reachedLanding ? 0 : 1,
+              sprint: !reachedLanding,
+              jump: false,
+            }),
+            wStats,
+            1 / 60,
+            false
+          );
+          if (reachedLanding && p.onGround) break;
+        }
+
+        if (p.pos.y < s.yEnd - 0.08 || !p.onGround) {
+          allStairFailures.push(
+            `${mapId} stair "${s.id}" -> got y=${p.pos.y.toFixed(2)} (expected ${s.yEnd}), onGround=${p.onGround}, pos=(${p.pos.x.toFixed(2)},${p.pos.z.toFixed(2)})`
+          );
+        }
+      }
+    }
+
+    expect(allBlockedEdges).toEqual([]);
+    expect(allStairFailures).toEqual([]);
   });
 });

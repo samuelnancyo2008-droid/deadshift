@@ -9,6 +9,13 @@ import {
 import type { DeadshiftAssetLoader } from './assetLoader.js';
 import type { MaterialLibrary } from './materials.js';
 
+export type ReloadStyle =
+  | 'mag_rifle'
+  | 'mag_pistol'
+  | 'shell_shotgun'
+  | 'swing_revolver'
+  | 'none';
+
 export interface BuiltWeaponModel {
   root: THREE.Group;
   /** Position of muzzle tip in local weapon coordinates */
@@ -17,14 +24,26 @@ export interface BuiltWeaponModel {
   ejectPort: THREE.Vector3;
   /** Vertical offset of optic center so ADS aligns dead-center to camera! */
   opticCenterY: number;
-  /** Reciprocating bolt / pistol slide / shotgun pump mesh for live firing animation */
+  /** Reciprocating bolt / pistol slide / shotgun pump / revolver cylinder pivot */
   animatedPart: THREE.Object3D | null;
   animatedPartBaseZ: number;
+  /** Detachable 3D magazine mesh/group for live 4-stage dual-hand reload! */
+  magazinePart: THREE.Object3D | null;
+  magazineBasePos: THREE.Vector3;
+  /** 12-gauge shotgun shell animated into loading port during shotgun reload */
+  reloadShellMesh: THREE.Object3D | null;
+  reloadStyle: ReloadStyle;
+  magGrabPos: THREE.Vector3;
+  chargeGrabPos: THREE.Vector3;
   /** Live red laser beam mesh (null if laser not mounted) */
   laserBeam: THREE.Mesh | null;
   laserOrigin: THREE.Vector3 | null;
   /** First-person arms & 5-finger gloved hands group (only built when includeHands=true) */
   handsGroup: THREE.Group | null;
+  leftHandGroup: THREE.Group | null;
+  leftHandBasePos: THREE.Vector3;
+  leftHandBaseRot: THREE.Euler;
+  rightHandGroup: THREE.Group | null;
 }
 
 /**
@@ -76,6 +95,18 @@ export function buildDetailedWeapon(params: {
 
   let animatedPart: THREE.Object3D | null = null;
   let animatedPartBaseZ = 0;
+  let magazinePart: THREE.Object3D | null = null;
+  let magazineBasePos = new THREE.Vector3(0, 0, 0);
+  let reloadShellMesh: THREE.Object3D | null = null;
+  let reloadStyle: ReloadStyle = isRevolver
+    ? 'swing_revolver'
+    : isShotgun
+      ? 'shell_shotgun'
+      : isPistol
+        ? 'mag_pistol'
+        : 'mag_rifle';
+  let magGrabPos = new THREE.Vector3(0, -0.1, -0.16);
+  let chargeGrabPos = new THREE.Vector3(0.025, 0.045, -0.08);
   let pistolSlideGroup: THREE.Group | null = null;
   let usingRealGlbWeapon = false;
   let glbIronSightY: number | null = null;
@@ -91,7 +122,7 @@ export function buildDetailedWeapon(params: {
   let gripZ = 0.14;
   let ejectPort = new THREE.Vector3(0.036, 0.028, -0.02);
 
-  /** Mounts a grip-origin (-Z muzzle) 2K PBR weapon GLB cleanly with iron-sight replacement & bolt/pump/cylinder animation */
+  /** Mounts a grip-origin (-Z muzzle) 2K PBR weapon GLB cleanly with iron-sight replacement, detachable mag & bolt/pump/cylinder animation */
   const mountNormalizedWeaponGlb = (
     sourceScene: THREE.Group,
     opts: {
@@ -121,10 +152,14 @@ export function buildDetailedWeapon(params: {
       }
     });
 
-    if (magNode && att.magazine === 'extended') {
+    if (magNode) {
       const mObj = magNode as THREE.Object3D;
-      mObj.scale.y = 1.22;
-      mObj.position.y -= 0.012;
+      if (att.magazine === 'extended') {
+        mObj.scale.y = 1.22;
+        mObj.position.y -= 0.012;
+      }
+      magazinePart = mObj;
+      magazineBasePos = mObj.position.clone();
     }
 
     root.add(glbClone);
@@ -304,6 +339,24 @@ export function buildDetailedWeapon(params: {
       animatedPartBaseZ = -0.02;
       void foundSlide;
 
+      // Detachable 9mm steel box magazine + top brass cartridge tucked cleanly inside grip for reload!
+      const pMag = new THREE.Group();
+      pMag.position.set(0, -0.046, 0.042);
+      addBox(pMag, 0.017, 0.088, 0.028, 0, -0.012, 0, mats.anodizedDark, 0.22);
+      addBox(pMag, 0.021, 0.008, 0.033, 0, -0.056, 0.01, mats.rubberMatte, 0.22);
+      const topRound = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0046, 0.0046, 0.024, 10),
+        mats.brass
+      );
+      topRound.rotation.x = Math.PI / 2;
+      topRound.position.set(0, 0.032, -0.008);
+      pMag.add(topRound);
+      root.add(pMag);
+      magazinePart = pMag;
+      magazineBasePos = pMag.position.clone();
+      magGrabPos.set(0, -0.085, 0.048);
+      chargeGrabPos.set(-0.016, 0.056, -0.045);
+
       // Flush tactical under-rail mount only when Laser attachment is active
       if (att.underbarrel === 'laser') {
         addPicatinnyRail(root, 0, underRailY, underRailZ, 0.055, 0.016, mats.parkerizedSteel, false);
@@ -382,6 +435,16 @@ export function buildDetailedWeapon(params: {
         frontTritium: [0, 0.0875, -0.624],
         rearTritium: [0, 0.0875, -0.012],
       });
+      // Animated 12-gauge crimson/brass shell fed into bottom receiver port during reload!
+      const shellGrp = new THREE.Group();
+      addCylZ(shellGrp, 0.0095, 0.0095, 0.052, 0, 0, 0, mats.shellRed, 12);
+      addCylZ(shellGrp, 0.0102, 0.0102, 0.014, 0, 0, 0.024, mats.brass, 12);
+      shellGrp.position.set(-0.01, -0.035, -0.075);
+      shellGrp.visible = false;
+      root.add(shellGrp);
+      reloadShellMesh = shellGrp;
+      magGrabPos.set(-0.012, -0.035, -0.075);
+      chargeGrabPos.set(0, 0.012, -0.34);
       if (att.optic !== 'iron') {
         addPicatinnyRail(root, 0, topRailY - 0.002, opticMountZ, 0.16, 0.021, mats.parkerizedSteel, true);
       }
@@ -488,6 +551,22 @@ export function buildDetailedWeapon(params: {
         animatedPart = gltfBolt;
         animatedPartBaseZ = (gltfBolt as THREE.Object3D).position.z;
       }
+      // Detachable 7.62 precision box magazine for sniper reload animation
+      const sMag = new THREE.Group();
+      sMag.position.set(0, -0.036, -0.105);
+      addBox(sMag, 0.025, 0.078, 0.084, 0, -0.022, 0, mats.parkerizedSteel);
+      const sRound = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0055, 0.0055, 0.056, 10),
+        mats.brass
+      );
+      sRound.rotation.x = Math.PI / 2;
+      sRound.position.set(0, 0.018, -0.005);
+      sMag.add(sRound);
+      root.add(sMag);
+      magazinePart = sMag;
+      magazineBasePos = sMag.position.clone();
+      magGrabPos.set(0, -0.07, -0.105);
+      chargeGrabPos.set(0.038, 0.044, -0.01);
     } else {
       // Monolithic Precision CAD Beveled Sniper Chassis (Two-Tone Graphite + Cerakote FDE!)
       addBeveledExtrude(
@@ -619,6 +698,8 @@ export function buildDetailedWeapon(params: {
       frontTritium: [0, 0.1375, -0.34],
       rearTritium: [0, 0.1375, 0.011],
     });
+    magGrabPos.set(0, -0.105, -0.18);
+    chargeGrabPos.set(-0.024, 0.085, -0.22);
     if (att.optic !== 'iron') {
       addPicatinnyRail(root, 0, topRailY - 0.002, opticMountZ, 0.14, 0.021, mats.parkerizedSteel, true);
     }
@@ -645,6 +726,8 @@ export function buildDetailedWeapon(params: {
       frontTritium: [0, 0.1115, -0.532],
       rearTritium: [0, 0.1115, 0.011],
     });
+    magGrabPos.set(0, -0.105, -0.165);
+    chargeGrabPos.set(-0.024, 0.075, -0.28);
     if (att.optic !== 'iron') {
       addPicatinnyRail(root, 0, topRailY - 0.002, opticMountZ, 0.18, 0.022, mats.parkerizedSteel, true);
     }
@@ -672,6 +755,8 @@ export function buildDetailedWeapon(params: {
       frontTritium: [0, 0.082, -0.548],
       rearTritium: [0, 0.082, -0.172],
     });
+    magGrabPos.set(0, -0.115, -0.195);
+    chargeGrabPos.set(0.032, 0.044, -0.09);
     if (att.optic !== 'iron') {
       // Tactical AK dovetail top optics rail mount
       addPicatinnyRail(root, 0, topRailY - 0.002, opticMountZ, 0.17, 0.022, mats.parkerizedSteel, true);
@@ -1433,8 +1518,9 @@ export function buildDetailedWeapon(params: {
     const yMid = topY - magH * 0.5;
     const yBot = topY - magH;
 
+    const procMagGroup = new THREE.Group();
     addBeveledExtrude(
-      root,
+      procMagGroup,
       [
         [zFront, topY],
         [zBack, topY],
@@ -1449,7 +1535,7 @@ export function buildDetailedWeapon(params: {
     );
     // Floorplate bumper
     addBeveledExtrude(
-      root,
+      procMagGroup,
       [
         [zFront + curveShiftBot - 0.005, yBot + 0.012],
         [zBack + curveShiftBot + 0.005, yBot + 0.004],
@@ -1464,7 +1550,7 @@ export function buildDetailedWeapon(params: {
     if (att.magazine === 'fast_mag') {
       const bandZ = baseZ + curveShiftBot * 0.72;
       const bandY = topY - magH * 0.72;
-      addBox(root, magW + 0.009, 0.022, magD + 0.006, 0, bandY, bandZ, mats.accentAmber);
+      addBox(procMagGroup, magW + 0.009, 0.022, magD + 0.006, 0, bandY, bandZ, mats.accentAmber);
       const loop = new THREE.Mesh(
         new THREE.TorusGeometry(0.017, 0.0042, 8, 16, Math.PI),
         mats.rubberMatte
@@ -1472,7 +1558,13 @@ export function buildDetailedWeapon(params: {
       loop.rotation.x = Math.PI;
       loop.rotation.y = Math.PI / 2;
       loop.position.set(0, yBot - 0.006, baseZ + curveShiftBot);
-      root.add(loop);
+      procMagGroup.add(loop);
+    }
+    root.add(procMagGroup);
+    if (!magazinePart) {
+      magazinePart = procMagGroup;
+      magazineBasePos = procMagGroup.position.clone();
+      magGrabPos.set(0, yMid, baseZ);
     }
   }
 
@@ -1480,8 +1572,12 @@ export function buildDetailedWeapon(params: {
   // 6. ANATOMICALLY SCULPTED 5-FINGER FIRST-PERSON HANDS & COMBAT SLEEVES
   // ===========================================================================
   let handsGroup: THREE.Group | null = null;
+  let leftHandGroup: THREE.Group | null = null;
+  let rightHandGroup: THREE.Group | null = null;
+  let leftHandBasePos = new THREE.Vector3();
+  let leftHandBaseRot = new THREE.Euler();
   if (includeHands) {
-    handsGroup = buildRealisticFirstPersonHands({
+    const builtHands = buildRealisticFirstPersonHands({
       mats,
       team,
       isPistol: isPistol || isRevolver,
@@ -1496,6 +1592,11 @@ export function buildDetailedWeapon(params: {
               ? -0.062
               : underRailY - 0.014,
     });
+    handsGroup = builtHands.group;
+    leftHandGroup = builtHands.leftHand;
+    rightHandGroup = builtHands.rightHand;
+    leftHandBasePos = leftHandGroup.position.clone();
+    leftHandBaseRot = leftHandGroup.rotation.clone();
     root.add(handsGroup);
   }
 
@@ -1506,9 +1607,19 @@ export function buildDetailedWeapon(params: {
     opticCenterY,
     animatedPart,
     animatedPartBaseZ,
+    magazinePart,
+    magazineBasePos,
+    reloadShellMesh,
+    reloadStyle,
+    magGrabPos,
+    chargeGrabPos,
     laserBeam,
     laserOrigin,
     handsGroup,
+    leftHandGroup,
+    leftHandBasePos,
+    leftHandBaseRot,
+    rightHandGroup,
   };
 }
 
@@ -1526,7 +1637,7 @@ function buildRealisticFirstPersonHands(params: {
   gripZ: number;
   supportZ: number;
   supportY: number;
-}): THREE.Group {
+}): { group: THREE.Group; leftHand: THREE.Group; rightHand: THREE.Group } {
   const { mats, team, isPistol, gripZ, supportZ, supportY } = params;
   const g = new THREE.Group();
   const sleeveMat = team === 'attack' ? mats.corduraAttack : mats.corduraDefense;
@@ -1681,7 +1792,7 @@ function buildRealisticFirstPersonHands(params: {
   lHand.add(lWristCuff, lVelcroStrap, watchGroup, lSleeveCollar, lForearm);
   g.add(lHand);
 
-  return g;
+  return { group: g, leftHand: lHand, rightHand: rHand };
 }
 
 function buildTacticalKnife(
@@ -1744,8 +1855,12 @@ function buildTacticalKnife(
   }
 
   let handsGroup: THREE.Group | null = null;
+  let leftHandGroup: THREE.Group | null = null;
+  let rightHandGroup: THREE.Group | null = null;
+  let leftHandBasePos = new THREE.Vector3();
+  let leftHandBaseRot = new THREE.Euler();
   if (includeHands) {
-    handsGroup = buildRealisticFirstPersonHands({
+    const built = buildRealisticFirstPersonHands({
       mats,
       team,
       isPistol: true,
@@ -1753,6 +1868,11 @@ function buildTacticalKnife(
       supportZ: -0.14,
       supportY: -0.24,
     });
+    handsGroup = built.group;
+    leftHandGroup = built.leftHand;
+    rightHandGroup = built.rightHand;
+    leftHandBasePos = leftHandGroup.position.clone();
+    leftHandBaseRot = leftHandGroup.rotation.clone();
     root.add(handsGroup);
   }
 
@@ -1763,9 +1883,19 @@ function buildTacticalKnife(
     opticCenterY: 0.02,
     animatedPart: null,
     animatedPartBaseZ: 0,
+    magazinePart: null,
+    magazineBasePos: new THREE.Vector3(),
+    reloadShellMesh: null,
+    reloadStyle: 'none',
+    magGrabPos: new THREE.Vector3(),
+    chargeGrabPos: new THREE.Vector3(),
     laserBeam: null,
     laserOrigin: null,
     handsGroup,
+    leftHandGroup,
+    leftHandBasePos,
+    leftHandBaseRot,
+    rightHandGroup,
   };
 }
 
@@ -1870,8 +2000,12 @@ function buildGrenadeModel(
   }
 
   let handsGroup: THREE.Group | null = null;
+  let leftHandGroup: THREE.Group | null = null;
+  let rightHandGroup: THREE.Group | null = null;
+  let leftHandBasePos = new THREE.Vector3();
+  let leftHandBaseRot = new THREE.Euler();
   if (includeHands) {
-    handsGroup = buildRealisticFirstPersonHands({
+    const built = buildRealisticFirstPersonHands({
       mats,
       team,
       isPistol: true,
@@ -1879,6 +2013,11 @@ function buildGrenadeModel(
       supportZ: -0.04,
       supportY: -0.22,
     });
+    handsGroup = built.group;
+    leftHandGroup = built.leftHand;
+    rightHandGroup = built.rightHand;
+    leftHandBasePos = leftHandGroup.position.clone();
+    leftHandBaseRot = leftHandGroup.rotation.clone();
     root.add(handsGroup);
   }
 
@@ -1889,9 +2028,19 @@ function buildGrenadeModel(
     opticCenterY: 0,
     animatedPart: null,
     animatedPartBaseZ: 0,
+    magazinePart: null,
+    magazineBasePos: new THREE.Vector3(),
+    reloadShellMesh: null,
+    reloadStyle: 'none',
+    magGrabPos: new THREE.Vector3(),
+    chargeGrabPos: new THREE.Vector3(),
     laserBeam: null,
     laserOrigin: null,
     handsGroup,
+    leftHandGroup,
+    leftHandBasePos,
+    leftHandBaseRot,
+    rightHandGroup,
   };
 }
 

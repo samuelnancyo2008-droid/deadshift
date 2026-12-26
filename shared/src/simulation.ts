@@ -6,6 +6,7 @@ import {
   type SoundStimulus,
 } from './botAi.js';
 import { getCalloutAt, getMapById } from './maps.js';
+import { isValidTacticalMapId } from './mapCatalog.js';
 import {
   aimDirection,
   clamp,
@@ -45,6 +46,7 @@ import {
   type ShootingTarget,
   type SimEvent,
   type SmokeCloud,
+  type TacticalMapId,
   type TeamId,
   type Vec3,
   type WeaponId,
@@ -59,6 +61,7 @@ import {
 
 export interface SimInitOptions {
   mode: GameMode;
+  mapId?: TacticalMapId | string;
   botDifficulty: BotDifficulty;
   humans: Array<{
     id: string;
@@ -133,7 +136,13 @@ export class MatchSimulation {
   constructor(opts: SimInitOptions) {
     this.mode = opts.mode;
     this.botDifficulty = opts.botDifficulty;
-    this.map = getMapById(opts.mode === 'shooting_range' ? 'shooting_range' : 'werk_04');
+    const chosenMap =
+      opts.mode === 'shooting_range'
+        ? 'shooting_range'
+        : isValidTacticalMapId(opts.mapId)
+          ? opts.mapId
+          : 'werk_04';
+    this.map = getMapById(chosenMap);
     this.allBoxes = [...this.map.boxes, ...expandStairsToBoxes(this.map.stairs)];
     this.rng = makePrng(opts.seed ?? Date.now());
 

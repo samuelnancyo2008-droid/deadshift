@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DEADSHIFT — 3v3 Hardcore Tactical FPS</title>
+    <title>DEADSHIFT — Next-Gen 3v3 Tactical FPS</title>
   </head>
   <body>
     <div id="app">
@@ -41,26 +41,27 @@
       <div id="world-markers"></div>
 
       <!-- ================================================================= -->
-      <!-- AAA FULL-SCREEN TACTICAL SHOOTER MAIN MENU (LIVE 3D DIORAMA)      -->
+      <!-- FORTNITE-STYLE 3D SQUAD PODIUM LOBBY & MAP DISCOVERY MENU         -->
       <!-- ================================================================= -->
       <div id="main-menu" class="aaa-menu">
-        <!-- Subtle top & bottom gradient scrims (zero blur — crisp 3D scene!) -->
+        <!-- Light airy gradient scrims (sunlit 3D Sky-Island & 3 Squad Podiums shine through!) -->
         <div class="menu-scrim-top"></div>
         <div class="menu-scrim-bot"></div>
 
-        <!-- TOP NAVIGATION BAR (CS2 / MW / Ready or Not style) -->
+        <!-- FORTNITE / VALORANT CENTERED TOP NAVIGATION BAR -->
         <header id="aaa-topbar">
           <div class="topbar-brand">
-            <div class="brand-emblem">04</div>
+            <div class="brand-emblem">DS</div>
             <div>
               <div class="brand-wordmark">DEADSHIFT</div>
-              <div class="brand-subtag">WERK 04 // HARDCORE TACTICAL 3v3</div>
+              <div class="brand-subtag">NEXT-GEN 3v3 // 6 MAPS · SQUAD LOBBY</div>
             </div>
           </div>
 
           <nav class="topbar-nav" role="tablist">
-            <button class="nav-tab active" data-nav="play">EINSATZ</button>
-            <button class="nav-tab" data-nav="gunsmith">WAFFENKAMMER</button>
+            <button class="nav-tab active" data-nav="play">SPIELEN</button>
+            <button class="nav-tab" data-nav="gunsmith">SPIND / WAFFEN</button>
+            <button class="nav-tab" data-nav="maps">KARTEN (6)</button>
             <button class="nav-tab" data-nav="range">SCHIESSSTAND</button>
             <button class="nav-tab" data-nav="career">KARRIERE</button>
             <button class="nav-tab" data-nav="options">OPTIONEN</button>
@@ -76,55 +77,78 @@
         </header>
 
         <!-- --------------------------------------------------------------- -->
-        <!-- TAB 1: EINSATZ (PLAY) — Left Mode Stack + Right Live 3D Operator -->
+        <!-- TAB 1: SPIELEN — Fortnite 3D 3-Podium Squad Stage + Play Dock   -->
         <!-- --------------------------------------------------------------- -->
         <section id="tab-play" class="menu-tab-view">
-          <aside class="play-left-rail">
-            <div class="rail-kicker">EINSATZMODUS WÄHLEN</div>
+          <!-- 3D-Projected Floating Overhead Squad Podium Nameplates -->
+          <div id="squad-podium-tags" class="squad-podium-tags">
+            <div id="podium-tag-0" class="podium-tag podium-hero"></div>
+            <div id="podium-tag-1" class="podium-tag podium-mate"></div>
+            <div id="podium-tag-2" class="podium-tag podium-mate"></div>
+          </div>
 
-            <div class="mode-stack">
-              <button class="mode-tile active" data-mode="solo">
-                <div class="mt-head">
-                  <span class="mt-title">SOLO 3v3 // WERK 04</span>
-                  <span class="mt-tag tag-amber">OFFLINE</span>
-                </div>
-                <div class="mt-desc">
-                  Hardcore Bomb/Defuse gegen taktische Bots (First to 7, Friendly Fire aktiv)
-                </div>
-              </button>
+          <!-- Compact Top-Left Locker & Active Squad-Room Card (keeps Left Podium unobstructed!) -->
+          <aside class="fn-left-hud">
+            <button id="btn-play-loadout-preview" class="loadout-mini-card">
+              <div class="lmc-top">
+                <span class="lmc-kicker">SPIND · LOADOUT</span>
+                <span class="lmc-edit">WAFFEN &amp; VISIERE →</span>
+              </div>
+              <div id="lmc-primary-name" class="lmc-weapon">K-47 VANGUARD</div>
+              <div id="lmc-mods" class="lmc-mods">Rotpunkt · Winkelgriff · Smoke + Flash</div>
+            </button>
 
-              <button class="mode-tile" data-mode="quickplay">
-                <div class="mt-head">
-                  <span class="mt-title">ONLINE QUICK-MATCH</span>
-                  <span class="mt-tag tag-green">3v3 + BOTS</span>
-                </div>
-                <div class="mt-desc">
-                  Öffentliches Matchmaking mit Authoritative Hit-Reg &amp; automatischer Bot-Auffüllung
-                </div>
-              </button>
-
-              <button class="mode-tile" data-mode="private">
-                <div class="mt-head">
-                  <span class="mt-title">PRIVATE LOBBY</span>
-                  <span class="mt-tag tag-cyan">RAUM-CODE</span>
-                </div>
-                <div class="mt-desc">
-                  6-stelliger Raum-Code für 1–6 Spieler, Teamwahl &amp; Bot-Auffüllung
-                </div>
-              </button>
-
-              <button class="mode-tile" data-mode="range">
-                <div class="mt-head">
-                  <span class="mt-title">TESTBAHN 04</span>
-                  <span class="mt-tag tag-cyan">SCHIESSSTAND</span>
-                </div>
-                <div class="mt-desc">
-                  10/25/45 m Ziele, Wallbang-Materialstation (Beton/Holz/Blech) &amp; Live-Gunsmith
-                </div>
-              </button>
+            <div class="faction-preview-card">
+              <span class="fpc-label">UNIFORM</span>
+              <div class="faction-preview-toggle">
+                <button id="btn-preview-atk" class="fpt-btn" type="button">ANGREIFER</button>
+                <button id="btn-preview-def" class="fpt-btn active" type="button">VERTEIDIGER</button>
+              </div>
             </div>
 
-            <!-- Contextual Mode Parameters -->
+            <!-- Live Inline Fortnite 3D Squad-Lobby Bar (active when in a multiplayer room!) -->
+            <div id="inline-lobby-panel" class="inline-lobby-panel hidden">
+              <div class="ilp-head">
+                <div>
+                  <div class="ilp-kicker">LIVE 3D SQUAD-LOBBY</div>
+                  <div class="ilp-code-row">
+                    <span>CODE:</span>
+                    <b id="inline-lobby-code">------</b>
+                  </div>
+                </div>
+                <button id="btn-inline-leave" class="btn btn-danger btn-xs" type="button">VERLASSEN</button>
+              </div>
+
+              <div class="ilp-actions">
+                <button id="btn-inline-copy" class="btn btn-cyan btn-xs" type="button">EINLADUNGSLINK KOPIEREN</button>
+                <button id="btn-inline-roster" class="btn btn-outline btn-xs" type="button">TEAMS (3v3)</button>
+              </div>
+
+              <div class="ilp-team-switch">
+                <button id="btn-inline-team-atk" class="ilp-team-btn" type="button">ATK (0/3)</button>
+                <button id="btn-inline-team-def" class="ilp-team-btn" type="button">DEF (0/3)</button>
+              </div>
+
+              <div id="inline-lobby-roster" class="ilp-roster"></div>
+            </div>
+          </aside>
+
+          <!-- Center-Bottom Subtle 3D Stage Hint -->
+          <div class="stage-controls-bar">
+            <div class="stage-hint">3D-SQUAD-LOBBY · ZIEHEN ZUM DREHEN · [I] IM SPIEL: WAFFE INSPIZIEREN</div>
+          </div>
+
+          <!-- Bottom-Right Fortnite Discovery Card + Mode Switcher + Yellow SPIELEN! CTA -->
+          <div class="play-cta-dock fn-play-dock">
+            <!-- 4-Pill Mode Selector -->
+            <div class="fn-mode-pills" role="group" aria-label="Spielmodus">
+              <button class="mode-tile active" data-mode="solo" type="button">SOLO 3v3</button>
+              <button class="mode-tile" data-mode="quickplay" type="button">QUICK-MATCH</button>
+              <button class="mode-tile" data-mode="private" type="button">SQUAD-LOBBY</button>
+              <button class="mode-tile" data-mode="range" type="button">TESTBAHN</button>
+            </div>
+
+            <!-- Contextual Compact Mode Settings -->
             <div id="mode-config-solo" class="mode-config-box">
               <div class="cfg-grid">
                 <div>
@@ -143,27 +167,21 @@
                   </select>
                 </div>
               </div>
-              <div class="cfg-rules-strip">
-                <span>150 HP + 50 AP</span>
-                <span>Friendly Fire 35%</span>
-                <span>5s Defuse (kein Checkpoint)</span>
-              </div>
             </div>
 
             <div id="mode-config-quickplay" class="mode-config-box hidden">
-              <label class="field-label" for="qp-diff-select">BOT-AUFFÜLLUNG</label>
-              <select id="qp-diff-select">
-                <option value="recruit">Rekrut</option>
-                <option value="tactician" selected>Taktiker</option>
-                <option value="elite">Elite</option>
-              </select>
-              <div class="cfg-note">
-                Startet sofort bei 2+ Spielern oder füllt nach kurzer Suche mit taktischen Bots auf.
+              <div class="cfg-inline-row">
+                <label class="field-label" for="qp-diff-select">BOT-FILL</label>
+                <select id="qp-diff-select">
+                  <option value="recruit">Rekrut</option>
+                  <option value="tactician" selected>Taktiker</option>
+                  <option value="elite">Elite</option>
+                </select>
               </div>
             </div>
 
             <div id="mode-config-private" class="mode-config-box hidden">
-              <label class="field-label" for="lobby-code-input">BESTEHENDEM RAUM BEITRETEN</label>
+              <label class="field-label" for="lobby-code-input">SQUAD-CODE BEITRETEN ODER UNTEN NEU ERSTELLEN</label>
               <div class="join-row">
                 <input
                   id="lobby-code-input"
@@ -171,10 +189,7 @@
                   maxlength="6"
                   placeholder="6-STELLIG"
                 />
-                <button id="btn-join-lobby" class="btn btn-cyan btn-sm">BEITRETEN</button>
-              </div>
-              <div class="cfg-note">
-                Oder klicke unten rechts auf „NEUE LOBBY ERSTELLEN“ für einen eigenen Code.
+                <button id="btn-join-lobby" class="btn btn-cyan btn-sm" type="button">BEITRETEN</button>
               </div>
             </div>
 
@@ -185,46 +200,57 @@
                 type="url"
                 placeholder="https://deadshift.onrender.com"
               />
-              <div class="cfg-note">
-                Auf GitHub Pages hier deine Render- oder Cloudflare-Server-URL eintragen (Solo &amp; Testbahn laufen sofort ohne Server).
-              </div>
             </div>
 
             <div id="mode-config-range" class="mode-config-box hidden">
               <div class="cfg-rules-strip">
                 <span>Unendlich Munition</span>
-                <span>Live-Gunsmith [B]</span>
+                <span>4-Stufen-Reload [R]</span>
+                <span>Inspect [I]</span>
                 <span>Wallbang-Test</span>
               </div>
             </div>
 
-            <!-- Active Loadout Quick-Preview Card -->
-            <button id="btn-play-loadout-preview" class="loadout-mini-card">
-              <div class="lmc-top">
-                <span class="lmc-kicker">AUSGERÜSTETES LOADOUT</span>
-                <span class="lmc-edit">ANPASSEN →</span>
+            <!-- Fortnite Map Discovery Preview Card -->
+            <button id="btn-open-map-picker" class="fn-map-card" type="button">
+              <div id="discovery-card-art" class="fn-map-art">
+                <span id="discovery-card-code" class="fn-map-code">MAP 01 · MITTELMEER-KÜSTE</span>
+                <span class="fn-map-change">KARTE ÄNDERN ▲</span>
               </div>
-              <div id="lmc-primary-name" class="lmc-weapon">K-47 VANGUARD</div>
-              <div id="lmc-mods" class="lmc-mods">Rotpunkt · Winkelgriff · Smoke + Flash</div>
+              <div class="fn-map-body">
+                <div>
+                  <div id="discovery-card-title" class="fn-map-title">HAVEN COAST</div>
+                  <div id="discovery-card-loc" class="fn-map-loc">Amalfi-Festung · 3v3 Bomb/Defuse</div>
+                </div>
+                <span class="fn-map-pill">6 MAPS</span>
+              </div>
             </button>
-          </aside>
 
-          <!-- Center-Right Subtle 3D Operator Stage Hint & Uniform Toggle -->
-          <div class="stage-controls-bar">
-            <div class="stage-hint">MAUS ZIEHEN: OPERATOR DREHEN</div>
-            <div class="faction-preview-toggle">
-              <button id="btn-preview-atk" class="fpt-btn">ANGREIFER</button>
-              <button id="btn-preview-def" class="fpt-btn active">VERTEIDIGER</button>
-            </div>
-          </div>
-
-          <!-- Bottom-Right Iconic AAA Launch CTA -->
-          <div class="play-cta-dock">
             <div id="mp-status-text" class="cta-status"></div>
-            <button id="btn-deploy-cta" class="btn-deploy">
-              <span id="deploy-cta-label">EINSATZ STARTEN</span>
-              <span id="deploy-cta-sub">WERK 04 · 3v3 BOMB/DEFUSE</span>
+
+            <!-- Iconic Skewed Fortnite Yellow/Gold SPIELEN! / BEREIT! Button -->
+            <button id="btn-deploy-cta" class="btn-deploy" type="button">
+              <span id="deploy-cta-label">SPIELEN!</span>
+              <span id="deploy-cta-sub">HAVEN COAST · 3v3 SOLO SQUAD</span>
             </button>
+          </div>
+        </section>
+
+        <!-- --------------------------------------------------------------- -->
+        <!-- TAB 2B: KARTEN-DISCOVERY (6 ULTRA-HD MAPS + RANDOM ROTATION)    -->
+        <!-- --------------------------------------------------------------- -->
+        <section id="tab-maps" class="menu-tab-view hidden">
+          <div class="map-discovery-shell">
+            <div class="mds-header">
+              <div>
+                <div class="rail-kicker">FORTNITE DISCOVERY · KOMPETITIVER MAP-POOL</div>
+                <h2 class="mds-title">EINSATZKARTE WÄHLEN (6 ULTRA-HD ARENEN)</h2>
+              </div>
+              <button id="btn-maps-back" class="btn btn-amber btn-sm" type="button">
+                ZURÜCK ZUR SQUAD-LOBBY →
+              </button>
+            </div>
+            <div id="map-discovery-grid" class="discovery-grid"></div>
           </div>
         </section>
 
@@ -411,18 +437,33 @@
           </div>
 
           <div class="lobby-footer">
-            <div>
-              <label class="field-label" for="lobby-diff-select">BOT-AUFFÜLLUNG</label>
-              <select id="lobby-diff-select">
-                <option value="recruit">Rekrut</option>
-                <option value="tactician" selected>Taktiker</option>
-                <option value="elite">Elite</option>
-              </select>
+            <div class="lobby-footer-selects">
+              <div>
+                <label class="field-label" for="lobby-map-select">EINSATZKARTE</label>
+                <select id="lobby-map-select">
+                  <option value="haven_coast">HAVEN COAST</option>
+                  <option value="neo_shibuya">NEO SHIBUYA</option>
+                  <option value="alpine_spire">ALPINE SPIRE</option>
+                  <option value="solar_oasis">SOLAR OASIS</option>
+                  <option value="skyline_zenith">SKYLINE ZENITH</option>
+                  <option value="werk_04">WERK 04</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="lobby-diff-select">BOT-AUFFÜLLUNG</label>
+                <select id="lobby-diff-select">
+                  <option value="recruit">Rekrut</option>
+                  <option value="tactician" selected>Taktiker</option>
+                  <option value="elite">Elite</option>
+                </select>
+              </div>
             </div>
             <div class="lobby-right-btns">
-              <button id="btn-lobby-loadout" class="btn btn-outline">LOADOUT</button>
-              <button id="btn-lobby-start" class="btn btn-amber btn-lg">
-                MATCH STARTEN (WERK 04)
+              <button id="btn-lobby-close-modal" class="btn btn-cyan" type="button">3D-SQUAD-ANSICHT</button>
+              <button id="btn-lobby-loadout" class="btn btn-outline" type="button">LOADOUT</button>
+              <button id="btn-lobby-ready" class="btn btn-outline" type="button">BEREIT ✓</button>
+              <button id="btn-lobby-start" class="btn btn-amber btn-lg" type="button">
+                MATCH STARTEN
               </button>
             </div>
           </div>

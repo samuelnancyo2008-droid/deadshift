@@ -10,6 +10,13 @@ import type {
   Vec3,
   WaypointNode,
 } from './types.js';
+import {
+  createAlpineSpireMap,
+  createHavenCoastMap,
+  createNeoShibuyaMap,
+  createSkylineZenithMap,
+  createSolarOasisMap,
+} from './mapCatalog.js';
 
 function box(
   id: string,
@@ -35,17 +42,17 @@ function box(
   };
 }
 
-const CONCRETE_WALL = '#4d535a';
-const CONCRETE_DARK = '#3a4046';
-const CONCRETE_FLOOR = '#454b52';
-const CONCRETE_SLAB = '#555c63';
-const CONCRETE_PILLAR = '#5b626a';
-const GRAVEL_YARD = '#32363b';
-const WOOD_CRATE = '#8d6a43';
-const METAL_PLATE = '#5c6b78';
-const DRYWALL_PANEL = '#8a8d86';
-const CONTAINER_RUST = '#6b4238';
-const CONTAINER_NAVY = '#374c5c';
+const CONCRETE_WALL = '#9aa4b2';
+const CONCRETE_DARK = '#7c8694';
+const CONCRETE_FLOOR = '#8c96a4';
+const CONCRETE_SLAB = '#adb6c2';
+const CONCRETE_PILLAR = '#b6bfcb';
+const GRAVEL_YARD = '#757e8a';
+const WOOD_CRATE = '#b48756';
+const METAL_PLATE = '#7c8ea0';
+const DRYWALL_PANEL = '#cfd4dc';
+const CONTAINER_RUST = '#d96b43';
+const CONTAINER_NAVY = '#2563eb';
 
 /**
  * WERK 04 — Abandoned multi-story concrete building on a deserted industrial complex.
@@ -535,7 +542,32 @@ export function createWerk04Map(): MapDefinition {
   return {
     id: 'werk_04',
     name: 'WERK 04',
-    subtitle: 'Verlassener Betonkomplex · 2 Etagen · 4 Treppen · Keine Türen',
+    subtitle: 'Golden-Hour Industriekomplex · 2 Etagen · 4 Treppen · Offenes Atrium',
+    biomeLabel: 'GOLDEN-HOUR INDUSTRIE',
+    theme: {
+      skyZenith: '#1d4ed8',
+      skyHorizon: '#fb923c',
+      skyGround: '#fed7aa',
+      sunColor: '#ffedd5',
+      sunDir: { x: 0.55, y: 0.62, z: 0.56 },
+      sunIntensity: 2.95,
+      hemiSky: '#93c5fd',
+      hemiGround: '#b49b82',
+      hemiIntensity: 1.48,
+      bounceColor: '#fdba74',
+      bounceIntensity: 0.78,
+      fogColor: '#eab38f',
+      fogDensity: 0.0022,
+      cloudColor: '#ffedd5',
+      cloudCoverage: 0.44,
+      vista: 'golden_industrial',
+      accentPrimary: '#f97316',
+      accentSecondary: '#38bdf8',
+    },
+    props: [
+      { kind: 'holo_beacon', pos: { x: -9.6, y: 4.4, z: -2.2 }, color: '#f97316', label: 'A' },
+      { kind: 'holo_beacon', pos: { x: 8.2, y: 0, z: -11.2 }, color: '#38bdf8', label: 'B' },
+    ],
     bounds: { minX: -22.5, maxX: 24.5, minZ: -24.5, maxZ: 24.5 },
     boxes,
     stairs,
@@ -561,11 +593,11 @@ export function createShootingRangeMap(): MapDefinition {
 
   // Concrete floor
   boxes.push(box('sr_floor', -15, -0.5, -50, 15, 0, 10, 'concrete', CONCRETE_FLOOR, 'floor'));
-  // Outer concrete walls
-  boxes.push(box('sr_w', -15.6, 0, -50.6, -15, 7.5, 10.6, 'concrete', CONCRETE_DARK, 'wall'));
-  boxes.push(box('sr_e', 15, 0, -50.6, 15.6, 7.5, 10.6, 'concrete', CONCRETE_DARK, 'wall'));
-  boxes.push(box('sr_n', -15.6, 0, -50.6, 15.6, 7.5, -50, 'concrete', CONCRETE_DARK, 'wall'));
-  boxes.push(box('sr_s', -15.6, 0, 10, 15.6, 7.5, 10.6, 'concrete', CONCRETE_DARK, 'wall'));
+  // Scenic chest-high side & downrange range walls (2.4m so sunlit sky & distant coastal mountains gleam above!)
+  boxes.push(box('sr_w', -15.6, 0, -50.6, -15, 3.2, 10.6, 'concrete', CONCRETE_WALL, 'wall'));
+  boxes.push(box('sr_e', 15, 0, -50.6, 15.6, 4.6, 10.6, 'concrete', CONCRETE_WALL, 'wall'));
+  boxes.push(box('sr_n', -15.6, 0, -50.6, 15.6, 3.4, -50, 'concrete', CONCRETE_WALL, 'wall'));
+  boxes.push(box('sr_s', -15.6, 0, 10, 15.6, 5.2, 10.6, 'concrete', CONCRETE_WALL, 'wall'));
 
   // Overhead firing-bay canopy roof
   boxes.push(box('sr_roof_s', -15.2, 5.2, -3, 15.2, 5.6, 10.2, 'concrete', CONCRETE_DARK, 'floor'));
@@ -712,7 +744,28 @@ export function createShootingRangeMap(): MapDefinition {
   return {
     id: 'shooting_range',
     name: 'TESTBAHN 04',
-    subtitle: 'Schießstand · Aufsatz-Test · Wallbang-Station (10m / 25m / 45m)',
+    subtitle: 'Sonniger Taktik-Schießstand · Live-Gunsmith · Wallbang-Station (10m / 25m / 45m)',
+    biomeLabel: 'TAKTIK-ARENA',
+    theme: {
+      skyZenith: '#0284c7',
+      skyHorizon: '#7dd3fc',
+      skyGround: '#e0f2fe',
+      sunColor: '#fff7ed',
+      sunDir: { x: 0.45, y: 0.8, z: 0.4 },
+      sunIntensity: 3.0,
+      hemiSky: '#bae6fd',
+      hemiGround: '#cbd5e1',
+      hemiIntensity: 1.5,
+      bounceColor: '#fde68a',
+      bounceIntensity: 0.72,
+      fogColor: '#bae6fd',
+      fogDensity: 0.0018,
+      cloudColor: '#ffffff',
+      cloudCoverage: 0.42,
+      vista: 'coast',
+      accentPrimary: '#f59e0b',
+      accentSecondary: '#38bdf8',
+    },
     bounds: { minX: -15.5, maxX: 15.5, minZ: -50.5, maxZ: 10.5 },
     boxes,
     stairs,
@@ -731,8 +784,23 @@ export function createShootingRangeMap(): MapDefinition {
 }
 
 export function getMapById(mapId: string): MapDefinition {
-  if (mapId === 'shooting_range') return createShootingRangeMap();
-  return createWerk04Map();
+  switch (mapId) {
+    case 'shooting_range':
+      return createShootingRangeMap();
+    case 'haven_coast':
+      return createHavenCoastMap();
+    case 'neo_shibuya':
+      return createNeoShibuyaMap();
+    case 'alpine_spire':
+      return createAlpineSpireMap();
+    case 'solar_oasis':
+      return createSolarOasisMap();
+    case 'skyline_zenith':
+      return createSkylineZenithMap();
+    case 'werk_04':
+    default:
+      return createWerk04Map();
+  }
 }
 
 export function getCalloutAt(map: MapDefinition, pos: Vec3): string {

@@ -15,13 +15,18 @@ import {
   raycastWorldWithWallbangs,
   type MapBox,
   type MapDefinition,
+  type MapProp,
+  type MapTheme,
   type PlayerLoadout,
   type PlayerState,
+  type PrimaryWeaponId,
   type SimEvent,
   type SurfaceMaterial,
   type TeamId,
   type Vec3,
+  type VistaStyle,
   type WorldSnapshot,
+  DEFAULT_LOADOUT,
 } from '@deadshift/shared';
 import { DeadshiftAssetLoader } from './assetLoader.js';
 import { MaterialLibrary } from './materials.js';
@@ -61,13 +66,106 @@ interface TargetRig {
   headMat: THREE.MeshStandardMaterial;
 }
 
-/** Custom Tactical Cinematic Color Grading + Vignette + Subtle Film Grain + Hit Chromatic Pulse */
+/** Procedural Fortnite / UE5 Sky Dome Shader with Rayleigh/Mie Sun Corona & Drifting Volumetric Cumulus Clouds */
+const SkyDomeShader = {
+  uniforms: {
+    uZenith: { value: new THREE.Color('#0b6bcb') },
+    uHorizon: { value: new THREE.Color('#7dd3fc') },
+    uGround: { value: new THREE.Color('#bae6fd') },
+    uSunColor: { value: new THREE.Color('#fff7ed') },
+    uSunDir: { value: new THREE.Vector3(0.5, 0.78, 0.38).normalize() },
+    uCloudColor: { value: new THREE.Color('#ffffff') },
+    uCloudCoverage: { value: 0.46 },
+    uTime: { value: 0 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec3 vWorldDir;
+    void main() {
+      vWorldDir = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform vec3 uZenith;
+    uniform vec3 uHorizon;
+    uniform vec3 uGround;
+    uniform vec3 uSunColor;
+    uniform vec3 uSunDir;
+    uniform vec3 uCloudColor;
+    uniform float uCloudCoverage;
+    uniform float uTime;
+    varying vec3 vWorldDir;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+        u.y
+      );
+    }
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.52;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = p * 2.07 + vec2(13.1, 7.7);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      vec3 dir = normalize(vWorldDir);
+      float h = dir.y;
+
+      // Smooth stylized zenith-horizon-ground atmospheric gradient
+      vec3 sky = mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.58));
+      sky = mix(uGround, sky, smoothstep(-0.18, 0.04, h));
+
+      // Sun disc + golden Mie atmospheric scattering halo
+      vec3 sDir = normalize(uSunDir);
+      float sunCos = max(0.0, dot(dir, sDir));
+      sky += uSunColor * pow(sunCos, 9.0) * 0.28;
+      sky += uSunColor * pow(sunCos, 64.0) * 0.55;
+      sky += uSunColor * smoothstep(0.9982, 0.9995, sunCos) * 2.4;
+
+      // Stylized volumetric drifting cumulus clouds above horizon
+      if (h > 0.03) {
+        vec2 uv = dir.xz / (h + 0.22);
+        vec2 drift = vec2(uTime * 0.018, uTime * 0.009);
+        float n1 = fbm(uv * 1.35 + drift);
+        float n2 = fbm(uv * 3.1 - drift * 0.6);
+        float density = n1 * 0.74 + n2 * 0.26;
+        float thresh = 1.0 - uCloudCoverage;
+        float cloud = smoothstep(thresh - 0.08, thresh + 0.24, density);
+        float horizonFade = smoothstep(0.03, 0.22, h);
+        cloud *= horizonFade;
+
+        // Sun-lit bright cloud tops & soft azure cloud underbellies!
+        float rimLit = clamp(0.65 + 0.45 * sunCos + (n2 - 0.45) * 0.5, 0.45, 1.25);
+        vec3 cloudShaded = mix(uHorizon * 0.88, uCloudColor * 1.08, rimLit);
+        sky = mix(sky, cloudShaded, cloud * 0.88);
+      }
+
+      gl_FragColor = vec4(sky, 1.0);
+    }
+  `,
+};
+
+/** Fortnite / Valorant Crisp Color Grading + 3x3 Contrast-Adaptive Sharpening (CAS) — ZERO Film Grain! */
 const TacticalGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
     uChromatic: { value: 0 },
-    uVignette: { value: 0.34 },
+    uVignette: { value: 0.14 },
+    uTexelSize: { value: new THREE.Vector2(1 / 1920, 1 / 1080) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -81,39 +179,36 @@ const TacticalGradeShader = {
     uniform float uTime;
     uniform float uChromatic;
     uniform float uVignette;
+    uniform vec2 uTexelSize;
     varying vec2 vUv;
-
-    float rand(vec2 co) {
-      return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
-    }
 
     void main() {
       vec2 center = vUv - 0.5;
       float dist = length(center);
 
-      // Subtle chromatic aberration on explosions / damage
-      vec2 shift = center * uChromatic * 0.018;
+      // Hit / explosion chromatic pulse
+      vec2 shift = center * uChromatic * 0.014;
       float r = texture2D(tDiffuse, vUv + shift).r;
       float g = texture2D(tDiffuse, vUv).g;
       float b = texture2D(tDiffuse, vUv - shift).b;
       vec3 col = vec3(r, g, b);
 
-      // Subtle AAA tactical split-tone (cool steel shadows, warm tungsten highlights)
+      // 3x3 Contrast-Adaptive Micro-Sharpening (CAS) for razor-sharp Valorant/Fortnite clarity
+      vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, uTexelSize.y)).rgb;
+      vec3 s = texture2D(tDiffuse, vUv - vec2(0.0, uTexelSize.y)).rgb;
+      vec3 e = texture2D(tDiffuse, vUv + vec2(uTexelSize.x, 0.0)).rgb;
+      vec3 w = texture2D(tDiffuse, vUv - vec2(uTexelSize.x, 0.0)).rgb;
+      vec3 blur = (n + s + e + w) * 0.25;
+      col = clamp(col + (col - blur) * 0.24, 0.0, 10.0);
+
+      // Vibrant Fortnite / Valorant saturation & clean lifted midtones
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      vec3 shadowTint = vec3(0.94, 0.98, 1.05);
-      vec3 highTint = vec3(1.04, 1.01, 0.96);
-      col *= mix(shadowTint, highTint, smoothstep(0.15, 0.8, luma));
+      col = mix(vec3(luma), col, 1.14);
+      col = clamp((col - 0.48) * 1.04 + 0.49, 0.0, 10.0);
 
-      // Crisp micro-contrast S-curve
-      col = clamp((col - 0.5) * 1.06 + 0.5, 0.0, 10.0);
-
-      // Subtle optical edge vignette
-      float vig = smoothstep(0.88, 0.25, dist * (1.0 + uVignette));
+      // Ultra-clean gentle optical edge framing (zero grain!)
+      float vig = smoothstep(0.95, 0.3, dist * (1.0 + uVignette));
       col *= mix(1.0 - uVignette, 1.0, vig);
-
-      // Ultra-fine cinema sensor grain
-      float grain = (rand(vUv * 512.0 + fract(uTime * 17.3)) - 0.5) * 0.022;
-      col += grain;
 
       gl_FragColor = vec4(max(col, 0.0), 1.0);
     }
@@ -168,9 +263,31 @@ export class DeadshiftRenderer {
   private muzzleFlashTimer = 0;
   private viewmodelRecoilKick = 0;
   private mechanicalCycleTimer = 0;
+  private inspectTimer = 0;
+  private inspectDuration = 2.4;
   private swayX = 0;
   private swayY = 0;
+  private swayRotX = 0;
+  private swayRotY = 0;
+  private jumpSpringY = 0;
+  private prevOnGround = true;
   private laserDotMesh: THREE.Mesh;
+  private activeSkyMaterials: THREE.ShaderMaterial[] = [];
+  private menuHoloRings: THREE.Object3D[] = [];
+  private menuSquadCompanions: Array<{
+    rig: DetailedOperatorRig | null;
+    team: TeamId;
+    weapon: PrimaryWeaponId;
+    active: boolean;
+  }> = [
+    { rig: null, team: 'defense', weapon: 'vector9', active: true },
+    { rig: null, team: 'defense', weapon: 'marksman', active: true },
+  ];
+  private readonly podiumCoords: [THREE.Vector3, THREE.Vector3, THREE.Vector3] = [
+    new THREE.Vector3(0.0, 0.09, 0.15),
+    new THREE.Vector3(-1.46, 0.06, -0.46),
+    new THREE.Vector3(1.46, 0.06, -0.46),
+  ];
 
   // Dynamic match entities
   private characterRigs = new Map<string, DetailedOperatorRig>();
@@ -221,14 +338,14 @@ export class DeadshiftRenderer {
     this.quality = initialQuality;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#090e15');
-    this.scene.fog = new THREE.FogExp2('#0b1119', 0.011);
+    this.scene.background = new THREE.Color('#38bdf8');
+    this.scene.fog = new THREE.FogExp2('#9ddafb', 0.0022);
 
     this.camera = new THREE.PerspectiveCamera(
       this.baseFov,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.018,
-      155
+      260
     );
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
@@ -244,7 +361,7 @@ export class DeadshiftRenderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.24;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
@@ -356,8 +473,16 @@ export class DeadshiftRenderer {
   }
 
   public addWeaponSway(dx: number, dy: number): void {
-    this.swayX = Math.max(-0.032, Math.min(0.032, this.swayX - dx * 0.00018));
-    this.swayY = Math.max(-0.028, Math.min(0.028, this.swayY + dy * 0.00016));
+    this.swayX = Math.max(-0.028, Math.min(0.028, this.swayX - dx * 0.00016));
+    this.swayY = Math.max(-0.024, Math.min(0.024, this.swayY + dy * 0.00014));
+    this.swayRotY = Math.max(-0.075, Math.min(0.075, this.swayRotY - dx * 0.00055));
+    this.swayRotX = Math.max(-0.055, Math.min(0.055, this.swayRotX - dy * 0.00045));
+  }
+
+  public triggerWeaponInspect(): void {
+    if (this.inspectTimer <= 0.15) {
+      this.inspectTimer = this.inspectDuration;
+    }
   }
 
   public triggerDamageChromatic(): void {
@@ -417,14 +542,15 @@ export class DeadshiftRenderer {
 
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(w, h),
-      this.quality === 'ultra' ? 0.36 : 0.28,
-      0.4,
-      0.86
+      this.quality === 'ultra' ? 0.24 : 0.18,
+      0.38,
+      0.9
     );
     composer.addPass(bloom);
     this.bloomPass = bloom;
 
     const grade = new ShaderPass(TacticalGradeShader);
+    grade.uniforms.uTexelSize.value.set(1 / Math.max(1, w), 1 / Math.max(1, h));
     composer.addPass(grade);
     this.gradePass = grade;
 
@@ -451,180 +577,214 @@ export class DeadshiftRenderer {
       this.composer.setSize(w, h);
       this.bloomPass?.setSize(w, h);
       this.gtaoPass?.setSize(w, h);
+      this.gradePass?.uniforms.uTexelSize.value.set(1 / w, 1 / h);
       const pr = this.renderer.getPixelRatio();
       this.smaaPass?.setSize(Math.round(w * pr), Math.round(h * pr));
     }
   }
 
+  private createSkyDomeMesh(theme: MapTheme): THREE.Mesh {
+    const uniforms = THREE.UniformsUtils.clone(SkyDomeShader.uniforms);
+    uniforms.uZenith.value = new THREE.Color(theme.skyZenith);
+    uniforms.uHorizon.value = new THREE.Color(theme.skyHorizon);
+    uniforms.uGround.value = new THREE.Color(theme.skyGround);
+    uniforms.uSunColor.value = new THREE.Color(theme.sunColor);
+    uniforms.uSunDir.value = new THREE.Vector3(
+      theme.sunDir.x,
+      theme.sunDir.y,
+      theme.sunDir.z
+    ).normalize();
+    uniforms.uCloudColor.value = new THREE.Color(theme.cloudColor);
+    uniforms.uCloudCoverage.value = theme.cloudCoverage;
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: SkyDomeShader.vertexShader,
+      fragmentShader: SkyDomeShader.fragmentShader,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+    this.activeSkyMaterials.push(mat);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(185, 32, 20), mat);
+    dome.renderOrder = -10;
+    return dome;
+  }
+
   // ===========================================================================
-  // AAA LIVE 3D MENU STAGING BAY (HERO OPERATOR + 3D GUNSMITH WORKBENCH)
+  // FORTNITE-STYLE SUNLIT 3D SKY-ISLAND SQUAD LOBBY + 3D LOCKER WORKBENCH
   // ===========================================================================
   private buildMenuStagingBay(): void {
     const g = this.menuStageGroup;
+    this.menuHoloRings = [];
 
-    // 1. Concrete Industrial Hangar Shell (moody dark formwork concrete + damp reflective floor)
-    const floorMat = this.mats.createSurfaceMaterial('concrete', '#49515c', 6, 6, true);
-    const wallMat = this.mats.createSurfaceMaterial('concrete', '#2e343c', 5, 2, false);
-    const pillarMat = this.mats.createSurfaceMaterial('concrete', '#3d454f', 1, 3, false);
+    // 1. Vibrant Fortnite Sunlit Sky Dome + Turquoise Ocean Horizon
+    const lobbyTheme: MapTheme = {
+      skyZenith: '#0284c7',
+      skyHorizon: '#7dd3fc',
+      skyGround: '#bae6fd',
+      sunColor: '#fffbeb',
+      sunDir: { x: 0.48, y: 0.72, z: 0.48 },
+      sunIntensity: 3.1,
+      hemiSky: '#bae6fd',
+      hemiGround: '#fde68a',
+      hemiIntensity: 1.55,
+      bounceColor: '#fef08a',
+      bounceIntensity: 0.75,
+      fogColor: '#9ddafb',
+      fogDensity: 0.0018,
+      cloudColor: '#ffffff',
+      cloudCoverage: 0.48,
+      vista: 'coast',
+      accentPrimary: '#f59e0b',
+      accentSecondary: '#38bdf8',
+    };
+    g.add(this.createSkyDomeMesh(lobbyTheme));
 
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(22, 0.4, 16), floorMat);
-    floor.position.set(-2, -0.2, 0);
-    floor.receiveShadow = true;
-    g.add(floor);
+    // Sparkling surrounding turquoise ocean & stylized distant island cliffs!
+    const sea = new THREE.Mesh(
+      new THREE.CircleGeometry(170, 40),
+      new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9,
+        roughness: 0.22,
+        metalness: 0.18,
+      })
+    );
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = -1.35;
+    g.add(sea);
 
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(22, 7.5, 0.5), wallMat);
-    backWall.position.set(-2, 3.6, -4.4);
-    backWall.receiveShadow = true;
-    g.add(backWall);
-
-    const sideWallL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.5, 16), wallMat);
-    sideWallL.position.set(-10.5, 3.6, 0);
-    sideWallL.receiveShadow = true;
-    g.add(sideWallL);
-
-    const sideWallR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.5, 16), wallMat);
-    sideWallR.position.set(6.5, 3.6, 0);
-    sideWallR.receiveShadow = true;
-    g.add(sideWallR);
-
-    // Structural concrete columns & overhead steel I-beams + hazard floor markings
-    for (const px of [-7.5, -2.6, 2.8]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.75, 7.5, 0.75), pillarMat);
-      col.position.set(px, 3.6, -3.7);
-      col.castShadow = true;
-      col.receiveShadow = true;
-      g.add(col);
+    for (const [ix, iz, r, h, col] of [
+      [-26, -38, 12, 16, 0x38a169],
+      [28, -42, 15, 21, 0x2f855a],
+      [0, -56, 22, 26, 0x64748b],
+      [-42, -22, 10, 12, 0xd69e2e],
+    ] as Array<[number, number, number, number, number]>) {
+      const peak = new THREE.Mesh(
+        new THREE.ConeGeometry(r, h, 7),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.85, flatShading: true })
+      );
+      peak.position.set(ix, h * 0.42 - 1.5, iz);
+      g.add(peak);
     }
-    const girder = new THREE.Mesh(new THREE.BoxGeometry(20, 0.34, 0.42), this.mats.anodizedDark);
-    girder.position.set(-2, 5.2, -1.8);
-    g.add(girder);
 
-    // Operator staging concrete plinth with hazard edge
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.18, 1.26, 0.09, 24),
-      this.mats.anodizedDark
-    );
-    plinth.position.set(0.62, 0.045, 0.0);
-    plinth.receiveShadow = true;
-    const plinthRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.1, 1.18, 32),
-      this.mats.hazardMat
-    );
-    plinthRing.rotation.x = -Math.PI / 2;
-    plinthRing.position.set(0.62, 0.093, 0.0);
-    g.add(plinth, plinthRing);
+    // 2. Stylized Sunlit Sky-Island Plaza Terrace & Classical Arches
+    const deckMat = this.mats.createSurfaceMaterial('concrete', '#efe7d6', 5, 5, true);
+    const islandTop = new THREE.Mesh(new THREE.CylinderGeometry(8.8, 7.6, 0.55, 36), deckMat);
+    islandTop.position.set(-1.2, -0.28, -0.6);
+    islandTop.receiveShadow = true;
+    g.add(islandTop);
 
-    // Background tactical weapon crates & concrete stairs silhouette for authentic WERK 04 atmosphere!
+    const islandRim = new THREE.Mesh(
+      new THREE.TorusGeometry(8.75, 0.14, 10, 48),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.65 })
+    );
+    islandRim.rotation.x = Math.PI / 2;
+    islandRim.position.set(-1.2, 0.01, -0.6);
+    g.add(islandRim);
+
+    // Scenic Twin Background Archways + Lush Palm Trees (pure Fortnite Lobby Island vibe!)
+    g.add(this.buildMapProp({ kind: 'archway', pos: { x: 0, y: 0, z: -3.8 }, scale: 1.25, color: '#f59e0b' }));
+    g.add(this.buildMapProp({ kind: 'palm_tree', pos: { x: -3.9, y: 0, z: -3.4 }, scale: 1.1 }));
+    g.add(this.buildMapProp({ kind: 'palm_tree', pos: { x: 3.6, y: 0, z: -3.2 }, scale: 1.15 }));
+
+    // 3. THREE FORTNITE HOLOGRAPHIC SQUAD PODIUMS (Center Hero + Left Squadmate + Right Squadmate!)
+    const podiumConfigs = [
+      { pos: this.podiumCoords[0], rad: 0.86, h: 0.1, glow: 0xfbbf24 },
+      { pos: this.podiumCoords[1], rad: 0.72, h: 0.07, glow: 0x38bdf8 },
+      { pos: this.podiumCoords[2], rad: 0.72, h: 0.07, glow: 0x38bdf8 },
+    ];
+    for (const pc of podiumConfigs) {
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(pc.rad, pc.rad * 1.08, pc.h, 32),
+        new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          roughness: 0.32,
+          metalness: 0.78,
+        })
+      );
+      base.position.set(pc.pos.x, pc.h * 0.5, pc.pos.z);
+      base.receiveShadow = true;
+      g.add(base);
+
+      const holoRing = new THREE.Mesh(
+        new THREE.RingGeometry(pc.rad * 0.88, pc.rad * 0.98, 36),
+        new THREE.MeshBasicMaterial({ color: pc.glow, side: THREE.DoubleSide })
+      );
+      holoRing.rotation.x = -Math.PI / 2;
+      holoRing.position.set(pc.pos.x, pc.h + 0.005, pc.pos.z);
+      g.add(holoRing);
+
+      const outerOrbit = new THREE.Mesh(
+        new THREE.RingGeometry(pc.rad * 1.12, pc.rad * 1.16, 24, 1, 0, Math.PI * 1.45),
+        new THREE.MeshBasicMaterial({
+          color: pc.glow,
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+        })
+      );
+      outerOrbit.rotation.x = -Math.PI / 2;
+      outerOrbit.position.set(pc.pos.x, pc.h + 0.015, pc.pos.z);
+      this.menuHoloRings.push(outerOrbit);
+      g.add(outerOrbit);
+    }
+
+    // Background tactical supply props
     this.menuPropsGroup = new THREE.Group();
-    const crateMat = this.mats.createSurfaceMaterial('wood', '#8d6a43', 1, 1, false);
-    const c1 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.95, 1.0), crateMat);
-    c1.position.set(2.55, 0.48, -1.6);
-    c1.rotation.y = -0.35;
-    c1.castShadow = true;
-    c1.receiveShadow = true;
-    const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.85), crateMat);
-    c2.position.set(2.8, 1.3, -1.7);
-    c2.rotation.y = 0.2;
-    c2.castShadow = true;
-    this.menuPropsGroup.add(c1, c2);
     g.add(this.menuPropsGroup);
 
-    // Background industrial concrete staircase ascending along the back wall!
-    for (let i = 0; i < 12; i++) {
-      const step = new THREE.Mesh(
-        new THREE.BoxGeometry(1.8, 0.22, 0.42),
-        pillarMat
-      );
-      step.position.set(-1.3 + i * 0.28, 0.11 + i * 0.24, -3.1);
-      step.castShadow = true;
-      step.receiveShadow = true;
-      g.add(step);
-    }
-
-    // 2. Dramatic Three-Point Industrial Lighting on Hero Operator
-    const hemi = new THREE.HemisphereLight(0x7ca2cc, 0x1a2028, 0.72);
+    // 4. Crisp Sunlit + Sky-Bounce Studio Lighting on all 3 Squad Podiums!
+    const hemi = new THREE.HemisphereLight(0xbbe6ff, 0xfde68a, 1.45);
     g.add(hemi);
 
-    // Warm overhead hero key spotlight (casts crisp acne-free shadow of Operator onto concrete!)
-    const heroKey = new THREE.SpotLight(0xffe4bc, 78, 16, 0.52, 0.58, 1.4);
-    heroKey.position.set(1.65, 4.7, 2.75);
-    heroKey.target.position.set(0.62, 1.15, 0);
-    heroKey.castShadow = true;
-    heroKey.shadow.mapSize.set(2048, 2048);
-    heroKey.shadow.bias = -0.0002;
-    heroKey.shadow.normalBias = 0.05;
-    g.add(heroKey, heroKey.target);
+    const sunLight = new THREE.DirectionalLight(0xfff7ed, 2.85);
+    sunLight.position.set(5.5, 9.5, 6.2);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.left = -8;
+    sunLight.shadow.camera.right = 6;
+    sunLight.shadow.camera.top = 6;
+    sunLight.shadow.camera.bottom = -4;
+    sunLight.shadow.bias = -0.0002;
+    sunLight.shadow.normalBias = 0.04;
+    g.add(sunLight);
 
-    // Subtle front fill to highlight MOLLE vest, rifle receiver & goggles cleanly
-    const heroFill = new THREE.PointLight(0xbcd9f5, 8.5, 8);
-    heroFill.position.set(-0.35, 1.75, 2.3);
-    g.add(heroFill);
+    const cyanRim = new THREE.DirectionalLight(0x38bdf8, 1.15);
+    cyanRim.position.set(-5.0, 4.5, -5.5);
+    g.add(cyanRim);
 
-    // Cool tactical ice-cyan rim light carving out helmet & shoulder silhouette!
-    const heroRim = new THREE.SpotLight(0x38bdf8, 56, 14, 0.62, 0.6, 1.4);
-    heroRim.position.set(-1.5, 3.2, -2.5);
-    heroRim.target.position.set(0.62, 1.25, 0);
-    g.add(heroRim, heroRim.target);
-
-    // Overhead glowing industrial lamp fixture + soft Volumetric Light Cone!
-    const lampFixture = new THREE.Mesh(
-      new THREE.BoxGeometry(1.7, 0.08, 0.24),
-      new THREE.MeshBasicMaterial({ color: 0xffe4bc })
+    // 5. Dedicated 3D LOCKER / GUNSMITH HOLO-PEDESTAL (at X = -5.2)
+    const benchBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 1.32, 0.86, 28),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.72 })
     );
-    lampFixture.position.set(0.62, 4.95, 0);
-    const volCone = this.createVolumetricCone(2.6, 5.0, 0xffe0b0, 0.055);
-    volCone.position.set(0.62, 2.5, 0);
-    g.add(lampFixture, volCone);
+    benchBase.position.set(-5.2, 0.43, -0.4);
+    benchBase.receiveShadow = true;
+    benchBase.castShadow = true;
+    const benchRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.02, 1.12, 36),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+    );
+    benchRing.rotation.x = -Math.PI / 2;
+    benchRing.position.set(-5.2, 0.865, -0.4);
+    g.add(benchBase, benchRing);
 
-    // 3. Dedicated 3D STEEL GUNSMITH WORKBENCH (at X = -5.2)
-    const benchMat = this.mats.createSurfaceMaterial('metal', '#434d58', 2, 1, false);
-    const benchTop = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 1.25), benchMat);
-    benchTop.position.set(-5.2, 0.88, -0.4);
-    benchTop.receiveShadow = true;
-    benchTop.castShadow = true;
-    g.add(benchTop);
-
-    for (const lx of [-6.35, -4.05]) {
-      for (const lz of [-0.95, 0.15]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.88, 0.09), this.mats.anodizedDark);
-        leg.position.set(lx, 0.44, lz);
-        leg.castShadow = true;
-        g.add(leg);
-      }
-    }
-    // Tactical rubber gunsmith mat on workbench
-    const matPad = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.015, 0.8), this.mats.rubberMatte);
-    matPad.position.set(-5.2, 0.935, -0.4);
-    matPad.receiveShadow = true;
-    g.add(matPad);
-
-    // Gunsmith weapon inspection pivot (rotatable 360°!)
     this.menuGunsmithPivot.position.set(-5.2, 1.24, -0.4);
     g.add(this.menuGunsmithPivot);
 
-    // Studio key + warm tungsten bevel edge + cool cyan rim light over workbench
-    const gsKey = new THREE.SpotLight(0xfff0d6, 54, 10, 0.6, 0.5, 1.4);
-    gsKey.position.set(-4.1, 3.1, 1.6);
-    gsKey.target.position.set(-5.2, 1.2, -0.4);
-    gsKey.castShadow = true;
-    gsKey.shadow.mapSize.set(1024, 1024);
-    gsKey.shadow.bias = -0.0002;
-    gsKey.shadow.normalBias = 0.048;
-    const gsRim = new THREE.PointLight(0x38bdf8, 18, 7);
-    gsRim.position.set(-6.5, 2.0, -1.6);
-    const gsWarmFill = new THREE.PointLight(0xffcf8c, 12, 6);
-    gsWarmFill.position.set(-3.8, 1.45, 1.1);
-    const gsBar = new THREE.Mesh(
-      new THREE.BoxGeometry(1.8, 0.06, 0.14),
-      new THREE.MeshBasicMaterial({ color: 0xdbeafe })
-    );
-    gsBar.position.set(-5.2, 2.9, -0.4);
-    const gsCone = this.createVolumetricCone(1.8, 2.4, 0xc8e4ff, 0.045);
-    gsCone.position.set(-5.2, 1.75, -0.4);
-    g.add(gsKey, gsKey.target, gsRim, gsWarmFill, gsBar, gsCone);
+    const gsSpot = new THREE.PointLight(0xffffff, 14, 7);
+    gsSpot.position.set(-4.3, 2.3, 1.2);
+    g.add(gsSpot);
 
-    // 4. Floating atmospheric dust particles in the Staging Bay
-    this.menuDustPoints = this.createDustParticles(260, { minX: -8, maxX: 4, minY: 0.2, maxY: 4.8, minZ: -3.5, maxZ: 3.5 });
+    this.menuDustPoints = this.createDustParticles(160, {
+      minX: -7,
+      maxX: 4,
+      minY: 0.2,
+      maxY: 4.2,
+      minZ: -3.5,
+      maxZ: 3.0,
+    });
     g.add(this.menuDustPoints);
   }
 
@@ -638,7 +798,9 @@ export class DeadshiftRenderer {
     this.vmRimLight.visible = !visible;
     if (visible) {
       this.viewmodelRoot.visible = false;
-      this.camera.fov = 46; // Cinematic medium telephoto lens for AAA shooter menu!
+      this.scene.background = new THREE.Color('#38bdf8');
+      this.scene.fog = new THREE.FogExp2('#9ddafb', 0.0018);
+      this.camera.fov = 48; // Crisp Fortnite 3-podium Squad Lobby framing!
       this.camera.updateProjectionMatrix();
     } else {
       this.camera.fov = this.baseFov;
@@ -694,12 +856,19 @@ export class DeadshiftRenderer {
       }
     }
 
-    // 3. Hot-swap Menu Hero Operator & match rigs once Soldier.glb finishes streaming
+    // 3. Hot-swap Menu Hero + Squad Companions & match rigs once Soldier.glb finishes streaming
     if (this.assets.soldier) {
       if (this.menuHeroOperator && !this.menuHeroOperator.isSkinnedGlb) {
         this.menuStageGroup.remove(this.menuHeroOperator.root);
         this.disposeObject3D(this.menuHeroOperator.root);
         this.menuHeroOperator = null;
+      }
+      for (const comp of this.menuSquadCompanions) {
+        if (comp.rig && !comp.rig.isSkinnedGlb) {
+          this.menuStageGroup.remove(comp.rig.root);
+          this.disposeObject3D(comp.rig.root);
+          comp.rig = null;
+        }
       }
       for (const [id, rig] of Array.from(this.characterRigs.entries())) {
         if (!rig.isSkinnedGlb) {
@@ -716,6 +885,9 @@ export class DeadshiftRenderer {
     if (this.menuHeroOperator) {
       this.menuHeroOperator.weaponKey = '';
     }
+    for (const comp of this.menuSquadCompanions) {
+      if (comp.rig) comp.rig.weaponKey = '';
+    }
     for (const rig of this.characterRigs.values()) {
       rig.weaponKey = '';
     }
@@ -731,26 +903,28 @@ export class DeadshiftRenderer {
     this.menuHeroLoadout = loadout;
     this.menuGunsmithSlot = gunsmithSlot;
 
-    // 1. Real Rigged Hero Operator standing on staging plinth in athletic 3/4 stance!
+    // 1. Center Podium Hero Operator standing on Fortnite Sky-Island Podium 0!
     if (!this.menuHeroOperator) {
       this.menuHeroOperator = createDetailedOperator(
         this.menuHeroTeam,
         this.mats,
         this.assets
       );
-      this.menuHeroOperator.root.position.set(0.62, 0.09, 0);
+      this.menuHeroOperator.root.position.copy(this.podiumCoords[0]);
       applyMenuHeroStance(this.menuHeroOperator);
       this.menuStageGroup.add(this.menuHeroOperator.root);
     }
     syncOperatorWeapon(this.menuHeroOperator, 1, loadout, this.mats, false, this.assets, true);
+    this.refreshSquadCompanionMeshes();
 
     // 2. 3D Gunsmith Workbench Weapon Model
+    const ver = this.assets.version;
     const key =
       gunsmithSlot === 1
-        ? `1:${loadout.primary}:${JSON.stringify(loadout.primaryAttachments)}:${this.assets.boltRifle ? 1 : 0}`
+        ? `1:${loadout.primary}:${JSON.stringify(loadout.primaryAttachments)}:${ver}`
         : gunsmithSlot === 2
-          ? `2:${loadout.secondary}:${JSON.stringify(loadout.secondaryAttachments)}:${this.assets.servicePistol ? 1 : 0}`
-          : `${gunsmithSlot}:${loadout.grenades[gunsmithSlot === 4 ? 0 : 1]}`;
+          ? `2:${loadout.secondary}:${JSON.stringify(loadout.secondaryAttachments)}:${ver}`
+          : `${gunsmithSlot}:${loadout.grenades[gunsmithSlot === 4 ? 0 : 1]}:${ver}`;
 
     if (key !== this.menuGunsmithKey) {
       this.menuGunsmithKey = key;
@@ -820,10 +994,70 @@ export class DeadshiftRenderer {
     );
   }
 
+  /** Syncs the Left & Right Fortnite 3D Squad Podium slots (online teammates or squad bots!) */
+  public setMenuSquadCompanions(
+    slots: [
+      { active: boolean; team: TeamId; weapon: PrimaryWeaponId },
+      { active: boolean; team: TeamId; weapon: PrimaryWeaponId },
+    ]
+  ): void {
+    for (let i = 0; i < 2; i++) {
+      const target = slots[i];
+      const cur = this.menuSquadCompanions[i];
+      if (cur.rig && cur.team !== target.team) {
+        this.menuStageGroup.remove(cur.rig.root);
+        this.disposeObject3D(cur.rig.root);
+        cur.rig = null;
+      }
+      cur.active = target.active;
+      cur.team = target.team;
+      cur.weapon = target.weapon;
+    }
+    this.refreshSquadCompanionMeshes();
+  }
+
+  private refreshSquadCompanionMeshes(): void {
+    for (let i = 0; i < 2; i++) {
+      const comp = this.menuSquadCompanions[i];
+      if (!comp.active) {
+        if (comp.rig) comp.rig.root.visible = false;
+        continue;
+      }
+      if (!comp.rig) {
+        comp.rig = createDetailedOperator(comp.team, this.mats, this.assets);
+        comp.rig.root.position.copy(this.podiumCoords[i + 1]);
+        applyMenuHeroStance(comp.rig);
+        this.menuStageGroup.add(comp.rig.root);
+      }
+      comp.rig.root.visible = true;
+      comp.rig.root.rotation.y = i === 0 ? Math.PI + 0.34 : Math.PI - 0.36;
+      const companionLoadout: PlayerLoadout = {
+        ...DEFAULT_LOADOUT,
+        primary: comp.weapon,
+      };
+      syncOperatorWeapon(comp.rig, 1, companionLoadout, this.mats, false, this.assets, true);
+    }
+  }
+
+  /** Returns 2D projected screen coordinates right above each of the 3 Fortnite Squad Podiums! */
+  public getSquadPodiumScreenPositions(): Array<{ x: number; y: number; visible: boolean }> {
+    return this.podiumCoords.map((p, idx) =>
+      this.projectToScreen({
+        x: p.x,
+        y: p.y + (idx === 0 ? 1.92 : 1.88),
+        z: p.z,
+      })
+    );
+  }
+
   public renderMenuFrame(dt: number): void {
     const t = performance.now() * 0.001;
 
-    // Live skeletal Idle breathing animation on Hero Operator!
+    for (let i = 0; i < this.menuHoloRings.length; i++) {
+      this.menuHoloRings[i].rotation.z = t * (i === 0 ? 0.75 : -0.55);
+    }
+
+    // Live skeletal Idle breathing animation on Center Hero + Both Squad Companions!
     if (this.menuHeroOperator) {
       this.menuHeroOperator.root.rotation.y =
         this.menuHeroYaw + Math.sin(t * 0.45) * 0.03;
@@ -838,6 +1072,21 @@ export class DeadshiftRenderer {
         menuShowcase: true,
       });
     }
+    for (let i = 0; i < this.menuSquadCompanions.length; i++) {
+      const comp = this.menuSquadCompanions[i];
+      if (comp.active && comp.rig) {
+        updateOperatorPose(comp.rig, {
+          dt,
+          speed: 0,
+          isSprinting: false,
+          onGround: true,
+          crouchAmount: 0,
+          leanAmount: 0,
+          pitch: 0,
+          menuShowcase: true,
+        });
+      }
+    }
 
     // Smooth interactive rotation + attachment swap spring on Gunsmith Workbench
     this.menuGunsmithSwapPunch = Math.max(0, this.menuGunsmithSwapPunch - dt * 4.5);
@@ -847,7 +1096,7 @@ export class DeadshiftRenderer {
     this.menuGunsmithPivot.rotation.x = this.menuGunsmithPitch;
     this.menuGunsmithPivot.position.y = 1.25 + Math.sin(t * 1.3) * 0.012;
 
-    // Smooth camera transitions between Operator Hero / 3D Gunsmith Workbench / Career
+    // Smooth camera transitions between Fortnite 3-Podium Squad Stage / 3D Locker / Career
     let targetPos: THREE.Vector3;
     let targetLook: THREE.Vector3;
     if (this.menuCameraMode === 'gunsmith') {
@@ -855,16 +1104,16 @@ export class DeadshiftRenderer {
       targetPos = new THREE.Vector3(-5.15, 1.46, -0.4 + zDist);
       targetLook = new THREE.Vector3(-5.15, 1.24, -0.4);
     } else if (this.menuCameraMode === 'career') {
-      targetPos = new THREE.Vector3(1.85, 1.62, 2.35);
-      targetLook = new THREE.Vector3(0.42, 1.36, -0.1);
+      targetPos = new THREE.Vector3(1.55, 1.62, 2.55);
+      targetLook = new THREE.Vector3(0.1, 1.25, 0.0);
     } else {
-      // Hero Play tab: Operator right-of-center, space left for Mode Selector!
+      // Centered Fortnite 3-Podium Squad Lobby Framing!
       targetPos = new THREE.Vector3(
-        0.02 + Math.sin(t * 0.35) * 0.08,
-        1.48 + Math.cos(t * 0.42) * 0.03,
-        3.12
+        Math.sin(t * 0.28) * 0.07,
+        1.44 + Math.cos(t * 0.36) * 0.025,
+        3.95
       );
-      targetLook = new THREE.Vector3(0.24, 1.16, 0.0);
+      targetLook = new THREE.Vector3(0.0, 1.08, -0.1);
     }
 
     const alpha = Math.min(1, dt * 6.5);
@@ -878,9 +1127,13 @@ export class DeadshiftRenderer {
   }
 
   // ===========================================================================
-  // MATCH MAP LOADING (WERK 04 & TESTBAHN 04 WITH MAXIMUM PBR & ATMOSPHERE)
+  // MATCH MAP LOADING (ALL 6 FORTNITE/VALORANT MAPS + TESTBAHN 04)
   // ===========================================================================
   public loadMap(map: MapDefinition): void {
+    // Clean up previous map sky shader refs (keep index 0 which belongs to menuStageGroup!)
+    if (this.activeSkyMaterials.length > 1) {
+      this.activeSkyMaterials.length = 1;
+    }
     while (this.mapGroup.children.length > 0) {
       const ch = this.mapGroup.children[0];
       this.mapGroup.remove(ch);
@@ -890,41 +1143,87 @@ export class DeadshiftRenderer {
     this.clearDynamicEntities();
     this.currentMapBoxes = [...map.boxes, ...expandStairsToBoxes(map.stairs)];
 
-    // High-contrast atmospheric night-shift lighting + real-time soft moonlight shadows!
-    const hemi = new THREE.HemisphereLight(0x98b8dc, 0x343c47, 1.18);
+    const theme: MapTheme = map.theme ?? {
+      skyZenith: '#0b6bcb',
+      skyHorizon: '#7dd3fc',
+      skyGround: '#bae6fd',
+      sunColor: '#fff5dc',
+      sunDir: { x: 0.5, y: 0.78, z: 0.38 },
+      sunIntensity: 3.0,
+      hemiSky: '#93c5fd',
+      hemiGround: '#d6c2a5',
+      hemiIntensity: 1.48,
+      bounceColor: '#fde68a',
+      bounceIntensity: 0.75,
+      fogColor: '#9ddafb',
+      fogDensity: 0.0022,
+      cloudColor: '#ffffff',
+      cloudCoverage: 0.45,
+      vista: 'coast',
+      accentPrimary: '#f59e0b',
+      accentSecondary: '#38bdf8',
+    };
+
+    this.scene.background = new THREE.Color(theme.skyHorizon);
+    this.scene.fog = new THREE.FogExp2(theme.fogColor, theme.fogDensity);
+
+    // 1. Procedural Sky Dome with Animated Volumetric Clouds + 3D Horizon Vista!
+    this.mapGroup.add(this.createSkyDomeMesh(theme));
+    this.mapGroup.add(this.buildHorizonVista(theme.vista, theme));
+
+    // 2. UE5 Lumen-inspired Dual-Hemisphere + Sun + Bounce Global Illumination!
+    const hemi = new THREE.HemisphereLight(
+      new THREE.Color(theme.hemiSky),
+      new THREE.Color(theme.hemiGround),
+      theme.hemiIntensity
+    );
     this.mapGroup.add(hemi);
 
-    const shadowRes = this.quality === 'ultra' ? 2048 : 1024;
-    const moonDir = new THREE.DirectionalLight(0xb2d2f8, 1.25);
-    moonDir.position.set(22, 42, 26);
-    moonDir.castShadow = true;
-    moonDir.shadow.mapSize.set(shadowRes, shadowRes);
-    moonDir.shadow.camera.near = 5;
-    moonDir.shadow.camera.far = 110;
-    const d = 34;
-    moonDir.shadow.camera.left = -d;
-    moonDir.shadow.camera.right = d;
-    moonDir.shadow.camera.top = d;
-    moonDir.shadow.camera.bottom = -d;
-    moonDir.shadow.bias = -0.00025;
-    moonDir.shadow.normalBias = 0.035;
-    this.mapGroup.add(moonDir);
-
-    // Moon disc high in twilight sky
-    const moonMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(2.8, 14, 14),
-      new THREE.MeshBasicMaterial({ color: 0xdbeafe })
+    const shadowRes = this.quality === 'ultra' ? 4096 : 2048;
+    const sunNorm = new THREE.Vector3(
+      theme.sunDir.x,
+      theme.sunDir.y,
+      theme.sunDir.z
+    ).normalize();
+    const sunDirLight = new THREE.DirectionalLight(
+      new THREE.Color(theme.sunColor),
+      theme.sunIntensity
     );
-    moonMesh.position.set(42, 64, 48);
-    this.mapGroup.add(moonMesh);
+    sunDirLight.position.copy(sunNorm).multiplyScalar(58);
+    sunDirLight.castShadow = true;
+    sunDirLight.shadow.mapSize.set(shadowRes, shadowRes);
+    sunDirLight.shadow.camera.near = 6;
+    sunDirLight.shadow.camera.far = 135;
+    const d = 36;
+    sunDirLight.shadow.camera.left = -d;
+    sunDirLight.shadow.camera.right = d;
+    sunDirLight.shadow.camera.top = d;
+    sunDirLight.shadow.camera.bottom = -d;
+    sunDirLight.shadow.bias = -0.00022;
+    sunDirLight.shadow.normalBias = 0.032;
+    this.mapGroup.add(sunDirLight);
 
-    // 1. All Map Boxes with full 512px PBR Albedo + Normal + Roughness Maps & Shadows!
+    // Opposite-hemisphere indirect GI bounce light so indoor hallways & shaded walls stay bright & readable!
+    const bounceLight = new THREE.DirectionalLight(
+      new THREE.Color(theme.bounceColor),
+      theme.bounceIntensity
+    );
+    bounceLight.position.set(-sunNorm.x * 40, 24, -sunNorm.z * 40);
+    this.mapGroup.add(bounceLight);
+
+    // 3. All Map Boxes with Clean Stylized-PBR Materials, Accent Trims & Real 3D Crate Props!
+    const accentTrimMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(theme.accentPrimary),
+      roughness: 0.42,
+      metalness: 0.35,
+    });
+
     for (const b of map.boxes) {
       const sx = b.max.x - b.min.x;
       const sy = b.max.y - b.min.y;
       const sz = b.max.z - b.min.z;
-      const repX = Math.max(1, Math.round(Math.max(sx, sz) / 3.4));
-      const repY = Math.max(1, Math.round(Math.max(sy, Math.min(sx, sz)) / 3.4));
+      const repX = Math.max(1, Math.round(Math.max(sx, sz) / 3.2));
+      const repY = Math.max(1, Math.round(Math.max(sy, Math.min(sx, sz)) / 3.2));
 
       const mat = this.mats.createSurfaceMaterial(
         b.material,
@@ -943,26 +1242,32 @@ export class DeadshiftRenderer {
       mesh.castShadow = b.tag !== 'floor';
       this.mapGroup.add(mesh);
 
-      // Subtle beveled coping cap on parapets + hazard warning bands on structural pillars!
       if (b.tag === 'railing') {
         const trim = new THREE.Mesh(
           new THREE.BoxGeometry(sx + 0.05, 0.07, sz + 0.05),
-          this.mats.anodizedSlate
+          accentTrimMat
         );
         trim.position.set(mesh.position.x, b.max.y + 0.015, mesh.position.z);
         trim.receiveShadow = true;
         this.mapGroup.add(trim);
       } else if (b.tag === 'pillar') {
         const band = new THREE.Mesh(
-          new THREE.BoxGeometry(sx + 0.03, 0.24, sz + 0.03),
-          this.mats.hazardMat
+          new THREE.BoxGeometry(sx + 0.03, 0.22, sz + 0.03),
+          accentTrimMat
         );
         band.position.set(mesh.position.x, b.min.y + 1.15, mesh.position.z);
         this.mapGroup.add(band);
+      } else if (b.tag === 'crate' && this.assets.ammoBox && sy > 1.2) {
+        // Place a real 3D Poly Haven military ammo box detail prop atop tactical crates!
+        const ab = this.assets.ammoBox.clone();
+        ab.scale.setScalar(1.35);
+        ab.position.set(mesh.position.x, b.max.y, mesh.position.z);
+        ab.rotation.y = (mesh.position.x + mesh.position.z) * 0.7;
+        this.mapGroup.add(ab);
       }
     }
 
-    // 2. All 4 Staircases with PBR steps, nosing strips, stringers & industrial steel railings
+    // 4. All Staircases — FULL 3D STEPS, NOSINGS & DUAL HANDRAILS FOR BOTH Z-AXIS AND X-AXIS STAIRS!
     for (const s of map.stairs) {
       const n = Math.max(4, s.steps);
       const dy = (s.yEnd - s.yStart) / n;
@@ -974,9 +1279,7 @@ export class DeadshiftRenderer {
         true
       );
       const noseMat =
-        s.material === 'steel_stairs'
-          ? this.mats.hazardMat
-          : this.mats.anodizedSlate;
+        s.material === 'steel_stairs' ? accentTrimMat : this.mats.anodizedSlate;
 
       for (let i = 0; i < n; i++) {
         const f0 = i / n;
@@ -1015,52 +1318,111 @@ export class DeadshiftRenderer {
             s.ascendDir === 1 ? Math.min(z0, z1) + 0.03 : Math.max(z0, z1) - 0.03
           );
           this.mapGroup.add(nose);
+        } else {
+          // X-Axis Grand Staircases!
+          const x0 =
+            s.ascendDir === 1
+              ? s.minX + f0 * (s.maxX - s.minX)
+              : s.maxX - f1 * (s.maxX - s.minX);
+          const x1 =
+            s.ascendDir === 1
+              ? s.minX + f1 * (s.maxX - s.minX)
+              : s.maxX - f0 * (s.maxX - s.minX);
+          const sd = Math.abs(x1 - x0);
+          const sw = s.maxZ - s.minZ;
+
+          const stepMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(sd + 0.04, stepH, sw),
+            stepMat
+          );
+          stepMesh.position.set((x0 + x1) / 2, topY - stepH / 2, (s.minZ + s.maxZ) / 2);
+          stepMesh.castShadow = true;
+          stepMesh.receiveShadow = true;
+          this.mapGroup.add(stepMesh);
+
+          const nose = new THREE.Mesh(
+            new THREE.BoxGeometry(0.055, 0.028, sw * 0.96),
+            noseMat
+          );
+          nose.position.set(
+            s.ascendDir === 1 ? Math.min(x0, x1) + 0.03 : Math.max(x0, x1) - 0.03,
+            topY + 0.006,
+            (s.minZ + s.maxZ) / 2
+          );
+          this.mapGroup.add(nose);
         }
       }
 
-      // Steel handrails + vertical stanchion posts
-      const lenZ = s.maxZ - s.minZ;
-      const riseY = s.yEnd - s.yStart;
-      const diagLen = Math.hypot(lenZ, riseY);
-      const slopeAngle = Math.atan2(riseY, lenZ) * (s.ascendDir === 1 ? -1 : 1);
-      for (const rx of [s.minX + 0.08, s.maxX - 0.08]) {
-        const rail = new THREE.Mesh(
-          new THREE.BoxGeometry(0.065, 0.065, diagLen),
-          this.mats.gunmetal
-        );
-        rail.position.set(rx, (s.yStart + s.yEnd) / 2 + 0.98, (s.minZ + s.maxZ) / 2);
-        rail.rotation.x = slopeAngle;
-        rail.castShadow = true;
-        this.mapGroup.add(rail);
-
-        for (let p = 0; p <= 3; p++) {
-          const frac = p / 3;
-          const pz = s.minZ + frac * lenZ;
-          const py =
-            s.ascendDir === 1
-              ? s.yStart + frac * riseY
-              : s.yEnd - frac * riseY;
-          const post = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.026, 0.026, 0.98, 6),
-            this.mats.anodizedDark
+      // Sleek Handrails + Stanchion Posts for both Z and X stairs
+      if (s.axis === 'z') {
+        const lenZ = s.maxZ - s.minZ;
+        const riseY = s.yEnd - s.yStart;
+        const diagLen = Math.hypot(lenZ, riseY);
+        const slopeAngle = Math.atan2(riseY, lenZ) * (s.ascendDir === 1 ? -1 : 1);
+        for (const rx of [s.minX + 0.08, s.maxX - 0.08]) {
+          const rail = new THREE.Mesh(
+            new THREE.BoxGeometry(0.065, 0.065, diagLen),
+            this.mats.gunmetal
           );
-          post.position.set(rx, py + 0.49, pz);
-          this.mapGroup.add(post);
+          rail.position.set(rx, (s.yStart + s.yEnd) / 2 + 0.96, (s.minZ + s.maxZ) / 2);
+          rail.rotation.x = slopeAngle;
+          rail.castShadow = true;
+          this.mapGroup.add(rail);
+          for (let p = 0; p <= 3; p++) {
+            const frac = p / 3;
+            const pz = s.minZ + frac * lenZ;
+            const py = s.ascendDir === 1 ? s.yStart + frac * riseY : s.yEnd - frac * riseY;
+            const post = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.026, 0.026, 0.96, 6),
+              this.mats.anodizedDark
+            );
+            post.position.set(rx, py + 0.48, pz);
+            this.mapGroup.add(post);
+          }
+        }
+      } else {
+        const lenX = s.maxX - s.minX;
+        const riseY = s.yEnd - s.yStart;
+        const diagLen = Math.hypot(lenX, riseY);
+        const slopeAngle = Math.atan2(riseY, lenX) * (s.ascendDir === 1 ? 1 : -1);
+        for (const rz of [s.minZ + 0.08, s.maxZ - 0.08]) {
+          const rail = new THREE.Mesh(
+            new THREE.BoxGeometry(diagLen, 0.065, 0.065),
+            this.mats.gunmetal
+          );
+          rail.position.set((s.minX + s.maxX) / 2, (s.yStart + s.yEnd) / 2 + 0.96, rz);
+          rail.rotation.z = slopeAngle;
+          rail.castShadow = true;
+          this.mapGroup.add(rail);
+          for (let p = 0; p <= 3; p++) {
+            const frac = p / 3;
+            const px = s.minX + frac * lenX;
+            const py = s.ascendDir === 1 ? s.yStart + frac * riseY : s.yEnd - frac * riseY;
+            const post = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.026, 0.026, 0.96, 6),
+              this.mats.anodizedDark
+            );
+            post.position.set(px, py + 0.48, rz);
+            this.mapGroup.add(post);
+          }
         }
       }
     }
 
-    // 3. Bombsite Floor Stencils + Industrial Floodlight Tripods
+    // 5. Bombsite Floor Stencils
     for (const site of map.bombsites) {
       const sw = site.max.x - site.min.x;
       const sd = site.max.z - site.min.z;
-      const decalTex = this.makeFloorDecalTexture(`SITE ${site.id}`, '#f59e0b');
+      const decalTex = this.makeFloorDecalTexture(
+        `SITE ${site.id}`,
+        site.id === 'A' ? theme.accentPrimary : theme.accentSecondary
+      );
       const plane = new THREE.Mesh(
         new THREE.PlaneGeometry(sw, sd),
         new THREE.MeshBasicMaterial({
           map: decalTex,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.78,
           depthWrite: false,
         })
       );
@@ -1069,68 +1431,27 @@ export class DeadshiftRenderer {
       this.mapGroup.add(plane);
     }
 
-    // 4. Industrial Lights + Glowing Fixtures + Volumetric Light Cones!
+    // 6. Map Accent Lights
     for (const l of map.lights) {
       const pt = new THREE.PointLight(
         new THREE.Color(l.color),
-        l.intensity * 1.05,
+        l.intensity * 0.8,
         l.distance,
         1.5
       );
       pt.position.set(l.pos.x, l.pos.y, l.pos.z);
       this.mapGroup.add(pt);
+    }
 
-      // Emissive fixture bulb (picks up crisp UnrealBloom!)
-      const col = new THREE.Color(l.color);
-      const fixMat = new THREE.MeshBasicMaterial({
-        color: col.clone().multiplyScalar(1.35),
-      });
-      const housingGeo =
-        l.kind === 'fluorescent'
-          ? new THREE.BoxGeometry(1.9, 0.14, 0.3)
-          : new THREE.BoxGeometry(0.72, 0.24, 0.36);
-      const housing = new THREE.Mesh(housingGeo, this.mats.anodizedDark);
-      housing.position.set(l.pos.x, l.pos.y + 0.24, l.pos.z);
-      const bulbGeo =
-        l.kind === 'fluorescent'
-          ? new THREE.BoxGeometry(1.75, 0.07, 0.18)
-          : new THREE.BoxGeometry(0.58, 0.14, 0.26);
-      const bulb = new THREE.Mesh(bulbGeo, fixMat);
-      bulb.position.set(l.pos.x, l.pos.y + 0.15, l.pos.z);
-      this.mapGroup.add(housing, bulb);
-
-      // Subtle volumetric light cone hanging beneath floodlights & emergency lamps
-      if (l.kind === 'floodlight' || l.kind === 'emergency') {
-        const coneH = Math.min(4.2, Math.max(2.6, l.pos.y - (l.pos.y > 4.5 ? 4.4 : 0)));
-        const cone = this.createVolumetricCone(2.1, coneH, col.getHex(), 0.042);
-        cone.position.set(l.pos.x, l.pos.y - coneH * 0.5, l.pos.z);
-        this.mapGroup.add(cone);
+    // 7. Biome 3D Props (Trees, Sakura, Neon Billboards, Holo Beacons, Pools, Helipad, Archways!)
+    if (map.props) {
+      for (const prop of map.props) {
+        this.mapGroup.add(this.buildMapProp(prop));
       }
     }
 
-    // 5. Visual-Only Industrial Atmospheric Dressing (Pipes, Oil Drums — zero collision impact!)
-    if (map.id === 'werk_04') {
-      // Overhead steel conduit pipes along Ground Floor & 1st Floor ceilings
-      for (const zPipe of [-14.2, -5.2, 10.6]) {
-        const pipe = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.08, 0.08, 34, 8),
-          this.mats.gunmetal
-        );
-        pipe.rotation.z = Math.PI / 2;
-        pipe.position.set(-4, 3.82, zPipe);
-        this.mapGroup.add(pipe);
-      }
-      // Atmospheric floating concrete dust motes throughout WERK 04
-      this.dustPoints = this.createDustParticles(420, {
-        minX: -21,
-        maxX: 22,
-        minY: 0.4,
-        maxY: 8.0,
-        minZ: -21,
-        maxZ: 21,
-      });
-      this.mapGroup.add(this.dustPoints);
-    } else if (map.id === 'shooting_range') {
+    // 8. Shooting Range Wallbang Station Signage
+    if (map.id === 'shooting_range') {
       const labels: Array<{ x: number; text: string; color: string }> = [
         { x: -11.7, text: 'BETON 0%', color: '#94a3b8' },
         { x: -8.9, text: 'HOLZ 62%', color: '#fbbf24' },
@@ -1146,16 +1467,310 @@ export class DeadshiftRenderer {
         sign.position.set(lb.x, 2.65, -13.65);
         this.mapGroup.add(sign);
       }
-      this.dustPoints = this.createDustParticles(180, {
-        minX: -14,
-        maxX: 14,
-        minY: 0.4,
-        maxY: 5.5,
-        minZ: -45,
-        maxZ: 6,
-      });
-      this.mapGroup.add(this.dustPoints);
     }
+  }
+
+  /** Builds a surrounding 360° Stylized Fortnite/Valorant 3D Horizon World outside the map perimeter! */
+  private buildHorizonVista(vista: VistaStyle, theme: MapTheme): THREE.Group {
+    const g = new THREE.Group();
+    if (vista === 'coast') {
+      const ocean = new THREE.Mesh(
+        new THREE.RingGeometry(25, 180, 48),
+        new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.2, metalness: 0.16 })
+      );
+      ocean.rotation.x = -Math.PI / 2;
+      ocean.position.y = -1.6;
+      g.add(ocean);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + 0.3;
+        const dist = 54 + (i % 3) * 18;
+        const h = 14 + (i % 4) * 7;
+        const cliff = new THREE.Mesh(
+          new THREE.ConeGeometry(11 + (i % 3) * 4, h, 7),
+          new THREE.MeshStandardMaterial({
+            color: i % 2 === 0 ? 0x38a169 : 0xd6c7b2,
+            roughness: 0.85,
+            flatShading: true,
+          })
+        );
+        cliff.position.set(Math.cos(a) * dist, h * 0.36 - 2, Math.sin(a) * dist);
+        g.add(cliff);
+      }
+    } else if (vista === 'cyber_city') {
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * Math.PI * 2;
+        const dist = 42 + (i % 3) * 16;
+        const h = 24 + (i % 5) * 11;
+        const w = 7 + (i % 3) * 3;
+        const tower = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, w),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.65 })
+        );
+        tower.position.set(Math.cos(a) * dist, h * 0.4 - 4, Math.sin(a) * dist);
+        g.add(tower);
+        const neonCol = i % 2 === 0 ? 0x06b6d4 : 0xec4899;
+        const strip = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 0.25, 0.9, w + 0.25),
+          new THREE.MeshBasicMaterial({ color: neonCol })
+        );
+        strip.position.set(tower.position.x, tower.position.y + h * 0.36, tower.position.z);
+        g.add(strip);
+      }
+    } else if (vista === 'alpine') {
+      const snowField = new THREE.Mesh(
+        new THREE.RingGeometry(25, 180, 40),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 })
+      );
+      snowField.rotation.x = -Math.PI / 2;
+      snowField.position.y = -1.2;
+      g.add(snowField);
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const dist = 52 + (i % 3) * 18;
+        const h = 26 + (i % 4) * 12;
+        const mtn = new THREE.Mesh(
+          new THREE.ConeGeometry(16 + (i % 3) * 5, h, 6),
+          new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.82, flatShading: true })
+        );
+        mtn.position.set(Math.cos(a) * dist, h * 0.42 - 2, Math.sin(a) * dist);
+        g.add(mtn);
+      }
+    } else if (vista === 'desert_oasis') {
+      const dunes = new THREE.Mesh(
+        new THREE.RingGeometry(25, 180, 40),
+        new THREE.MeshStandardMaterial({ color: 0xe4be86, roughness: 0.88 })
+      );
+      dunes.rotation.x = -Math.PI / 2;
+      dunes.position.y = -1.0;
+      g.add(dunes);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + 0.4;
+        const dist = 58 + (i % 2) * 22;
+        const h = 18 + (i % 3) * 8;
+        const pyr = new THREE.Mesh(
+          new THREE.ConeGeometry(15, h, 4),
+          new THREE.MeshStandardMaterial({ color: 0xd9a05b, roughness: 0.8, flatShading: true })
+        );
+        pyr.position.set(Math.cos(a) * dist, h * 0.45 - 1.5, Math.sin(a) * dist);
+        pyr.rotation.y = Math.PI / 4;
+        g.add(pyr);
+      }
+    } else if (vista === 'skyline') {
+      // Fluffy sea of clouds below the 420m penthouse + distant skyscraper spires!
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        const dist = 34 + (i % 4) * 16;
+        const puff = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(9 + (i % 3) * 4, 1),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 })
+        );
+        puff.scale.set(1.5, 0.48, 1.5);
+        puff.position.set(Math.cos(a) * dist, -4.5 - (i % 3) * 1.5, Math.sin(a) * dist);
+        g.add(puff);
+      }
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + 0.2;
+        const dist = 62 + (i % 2) * 18;
+        const h = 38 + (i % 3) * 14;
+        const spire = new THREE.Mesh(
+          new THREE.BoxGeometry(8, h, 8),
+          new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.75 })
+        );
+        spire.position.set(Math.cos(a) * dist, h * 0.22 - 10, Math.sin(a) * dist);
+        g.add(spire);
+      }
+    } else {
+      const ground = new THREE.Mesh(
+        new THREE.RingGeometry(25, 180, 36),
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(theme.hemiGround),
+          roughness: 0.9,
+        })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.8;
+      g.add(ground);
+    }
+    return g;
+  }
+
+  /** Builds vibrant Fortnite/Valorant 3D architectural & botanical props (visual-only, zero hitbox snag!) */
+  private buildMapProp(prop: MapProp): THREE.Object3D {
+    const g = new THREE.Group();
+    const sc = prop.scale ?? 1;
+    g.position.set(prop.pos.x, prop.pos.y, prop.pos.z);
+    if (prop.rotY) g.rotation.y = prop.rotY;
+    g.scale.setScalar(sc);
+
+    if (prop.kind === 'palm_tree') {
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 });
+      const leafMat = new THREE.MeshStandardMaterial({
+        color: 0x16a34a,
+        roughness: 0.65,
+        side: THREE.DoubleSide,
+      });
+      for (let i = 0; i < 6; i++) {
+        const seg = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18 - i * 0.015, 0.21 - i * 0.015, 0.78, 8),
+          trunkMat
+        );
+        seg.position.set(Math.sin(i * 0.22) * 0.22, 0.38 + i * 0.72, 0);
+        seg.rotation.z = -0.06 * i;
+        seg.castShadow = true;
+        g.add(seg);
+      }
+      for (let f = 0; f < 7; f++) {
+        const a = (f / 7) * Math.PI * 2;
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.2, 5), leafMat);
+        frond.scale.set(1, 1, 0.22);
+        frond.position.set(0.3 + Math.cos(a) * 0.85, 4.55, Math.sin(a) * 0.85);
+        frond.rotation.y = -a;
+        frond.rotation.z = -1.12;
+        frond.castShadow = true;
+        g.add(frond);
+      }
+    } else if (prop.kind === 'sakura_tree') {
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.28, 2.4, 8),
+        new THREE.MeshStandardMaterial({ color: 0x4a3525, roughness: 0.88 })
+      );
+      trunk.position.y = 1.2;
+      trunk.castShadow = true;
+      g.add(trunk);
+      const blossomMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.75 });
+      for (const [bx, by, bz, br] of [
+        [0, 3.1, 0, 1.35],
+        [-0.85, 2.8, 0.4, 0.95],
+        [0.85, 2.85, -0.35, 1.0],
+        [0.2, 3.55, 0.65, 0.9],
+      ]) {
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 1), blossomMat);
+        crown.position.set(bx, by, bz);
+        crown.castShadow = true;
+        g.add(crown);
+      }
+    } else if (prop.kind === 'pine_tree') {
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.26, 1.6, 8),
+        new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 })
+      );
+      trunk.position.y = 0.8;
+      g.add(trunk);
+      for (let i = 0; i < 3; i++) {
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(1.45 - i * 0.32, 1.9, 8),
+          new THREE.MeshStandardMaterial({ color: i === 2 ? 0xe2e8f0 : 0x0f766e, roughness: 0.8 })
+        );
+        cone.position.y = 2.0 + i * 1.15;
+        cone.castShadow = true;
+        g.add(cone);
+      }
+    } else if (prop.kind === 'neon_billboard') {
+      const c1 = new THREE.Color(prop.color ?? '#06b6d4');
+      const tex = this.makeSignTexture(prop.label ?? 'NEO // 04', prop.color ?? '#06b6d4');
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(5.2, 1.6, 0.16),
+        this.mats.anodizedDark
+      );
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.9, 1.35),
+        new THREE.MeshBasicMaterial({ map: tex })
+      );
+      face.position.z = 0.1;
+      const glowBar = new THREE.Mesh(
+        new THREE.BoxGeometry(5.3, 0.08, 0.22),
+        new THREE.MeshBasicMaterial({ color: c1 })
+      );
+      glowBar.position.y = 0.84;
+      g.add(frame, face, glowBar);
+    } else if (prop.kind === 'holo_beacon') {
+      const col = new THREE.Color(prop.color ?? '#f59e0b');
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.35, 1.5, 32),
+        new THREE.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: 0.8,
+          side: THREE.DoubleSide,
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      const beam = this.createVolumetricCone(1.1, 4.8, col.getHex(), 0.06);
+      beam.position.y = 2.4;
+      const badgeTex = this.makeSignTexture(`SITE ${prop.label ?? 'A'}`, prop.color ?? '#f59e0b');
+      const badge = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.5, 0.42),
+        new THREE.MeshBasicMaterial({
+          map: badgeTex,
+          transparent: true,
+          side: THREE.DoubleSide,
+        })
+      );
+      badge.position.y = 3.5;
+      g.add(ring, beam, badge);
+    } else if (prop.kind === 'archway') {
+      const archMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(prop.color ?? '#d97706'),
+        roughness: 0.52,
+        metalness: 0.25,
+      });
+      for (const px of [-2.2, 2.2]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.1, 0.65), archMat);
+        col.position.set(px, 2.05, 0);
+        col.castShadow = true;
+        g.add(col);
+      }
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.68, 0.85), archMat);
+      lintel.position.y = 4.25;
+      lintel.castShadow = true;
+      g.add(lintel);
+    } else if (prop.kind === 'water_pool') {
+      const sz = prop.size ?? { x: 3, y: 0.08, z: 3 };
+      const water = new THREE.Mesh(
+        new THREE.BoxGeometry(sz.x, sz.y, sz.z),
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(prop.color ?? '#06b6d4'),
+          emissive: new THREE.Color(prop.color ?? '#06b6d4'),
+          emissiveIntensity: 0.25,
+          roughness: 0.1,
+          metalness: 0.2,
+        })
+      );
+      g.add(water);
+    } else if (prop.kind === 'helipad') {
+      const tex = this.makeFloorDecalTexture('H', prop.color ?? '#eab308');
+      const pad = new THREE.Mesh(
+        new THREE.CircleGeometry(4.4, 36),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, depthWrite: false })
+      );
+      pad.rotation.x = -Math.PI / 2;
+      g.add(pad);
+    } else if (prop.kind === 'awning') {
+      const canopy = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 0.12, 1.45),
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(prop.color ?? '#2563eb'),
+          roughness: 0.75,
+        })
+      );
+      canopy.rotation.x = 0.24;
+      canopy.castShadow = true;
+      g.add(canopy);
+    } else if (prop.kind === 'radar_dish') {
+      const dish = new THREE.Mesh(
+        new THREE.SphereGeometry(2.1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(prop.color ?? '#f8fafc'),
+          roughness: 0.4,
+          metalness: 0.35,
+          side: THREE.DoubleSide,
+        })
+      );
+      dish.rotation.x = -0.65;
+      g.add(dish);
+    }
+    return g;
   }
 
   private createVolumetricCone(
@@ -1648,11 +2263,65 @@ export class DeadshiftRenderer {
 
       if (this.viewmodelRoot.visible) {
         this.rebuildViewmodel(viewer.activeSlot, viewer.loadout, viewer.team);
+        const vm = this.currentViewmodel!;
 
-        const opticY = this.currentViewmodel?.opticCenterY ?? 0.068;
-        const hipX = 0.215;
-        const hipY = -0.21;
-        const hipZ = -0.4;
+        // Decay rotational mouse-look wrist lag & landing spring smoothly
+        this.swayRotX += (0 - this.swayRotX) * Math.min(1, dt * 13);
+        this.swayRotY += (0 - this.swayRotY) * Math.min(1, dt * 13);
+        if (!this.prevOnGround && viewer.onGround) {
+          this.jumpSpringY = -0.026;
+        } else if (this.prevOnGround && !viewer.onGround && viewer.vel.y > 1) {
+          this.jumpSpringY = 0.018;
+        }
+        this.prevOnGround = viewer.onGround;
+        this.jumpSpringY += (0 - this.jumpSpringY) * Math.min(1, dt * 11);
+
+        // Cancel Weapon Inspect immediately if firing, ADS, sprinting, or reloading
+        if (
+          viewer.adsAmount > 0.05 ||
+          viewer.reloadTimer > 0 ||
+          viewer.isSprinting ||
+          this.viewmodelRecoilKick > 0.01
+        ) {
+          this.inspectTimer = 0;
+        } else if (this.inspectTimer > 0) {
+          this.inspectTimer = Math.max(0, this.inspectTimer - dt);
+        }
+
+        // Per-class ergonomic Valorant/CS2 shouldered weapon stance + subtle inward bore convergence!
+        const isPistolHold = viewer.activeSlot === 2;
+        const isKnifeHold = viewer.activeSlot === 3;
+        const isGrenadeHold = viewer.activeSlot >= 4;
+        const isSmgHold = viewer.activeSlot === 1 && wStats.id === 'vector9';
+        const isSniperHold = viewer.activeSlot === 1 && wStats.id === 'longshot';
+
+        const hipX = isPistolHold
+          ? 0.138
+          : isKnifeHold || isGrenadeHold
+            ? 0.155
+            : isSmgHold
+              ? 0.164
+              : isSniperHold
+                ? 0.184
+                : 0.174;
+        const hipY = isPistolHold
+          ? -0.148
+          : isKnifeHold || isGrenadeHold
+            ? -0.155
+            : isSmgHold
+              ? -0.158
+              : -0.164;
+        const hipZ = isPistolHold
+          ? -0.315
+          : isKnifeHold || isGrenadeHold
+            ? -0.3
+            : isSmgHold
+              ? -0.338
+              : isSniperHold
+                ? -0.385
+                : -0.358;
+
+        const opticY = vm.opticCenterY ?? 0.068;
         const adsY = -opticY;
         const adsZ = wStats.opticType === 'tactical_2x' ? -0.27 : -0.29;
         const hipBlend = Math.max(0, 1 - viewer.adsAmount);
@@ -1661,46 +2330,242 @@ export class DeadshiftRenderer {
 
         const speed = Math.hypot(viewer.vel.x, viewer.vel.z);
         const t = performance.now() * 0.001;
+        const bobFreq = viewer.isSprinting ? 11.2 : 8.4;
         const bobScale =
-          viewer.onGround && speed > 0.5 ? adsStabilize * 0.0095 : 0;
-        const breathY = Math.sin(t * 2.1) * 0.0022 * adsStabilize;
+          viewer.onGround && speed > 0.5 ? adsStabilize * (viewer.isSprinting ? 0.013 : 0.0082) : 0;
+        const breathY = Math.sin(t * 2.0) * 0.002 * adsStabilize;
 
         let posX = hipX * hipBlend + this.swayX * adsStabilize;
         let posY =
           hipY * hipBlend +
           adsY * viewer.adsAmount +
-          this.swayY * adsStabilize +
+          (this.swayY + this.jumpSpringY) * adsStabilize +
           breathY;
-        // Subtle barrel pullback if standing right against a concrete wall
         const wallPullback =
           frontRay.stopDist < 0.55 ? (0.55 - frontRay.stopDist) * 0.22 * hipBlend : 0;
         let posZ = hipZ * hipBlend + adsZ * viewer.adsAmount + wallPullback;
 
-        let rotX = 0;
-        let rotY = 0;
-        let rotZ = 0;
+        // Subtle natural inward bore convergence & tactical cant at hipfire (0.0 at full ADS!)
+        let rotX = (isKnifeHold ? 0.06 : 0.014) * hipBlend + this.swayRotX * adsStabilize;
+        let rotY = (isKnifeHold ? 0.14 : 0.028) * hipBlend + this.swayRotY * adsStabilize;
+        let rotZ = (isKnifeHold ? -0.08 : -0.026) * hipBlend;
 
-        // Tactical low-ready Sprint carry
-        if (viewer.isSprinting) {
-          posY -= 0.085;
-          posX -= 0.055;
-          rotX = -0.34;
-          rotY = 0.52;
-          rotZ = 0.14;
+        // Crisp Equip Draw-from-Holster & Readiness Settle
+        if (viewer.equipTimer > 0) {
+          const eqFrac = Math.min(1, viewer.equipTimer / 0.45);
+          const ease = eqFrac * eqFrac;
+          posY -= ease * 0.15;
+          posZ += ease * 0.06;
+          rotX -= ease * 0.48;
+          rotZ += ease * 0.25;
         }
-        // Multi-stage Reload tilt & mag dip animation
+
+        // Tactical Low-Ready / High-Ready Sprint Carry
+        if (viewer.isSprinting) {
+          if (isPistolHold || isKnifeHold) {
+            posY -= 0.03;
+            posX -= 0.025;
+            rotX = 0.22;
+            rotY = 0.18;
+          } else {
+            posY -= 0.072;
+            posX -= 0.048;
+            rotX = -0.28;
+            rotY = 0.52;
+            rotZ = 0.16;
+          }
+        }
+
+        // Reset sub-joint transforms before applying multi-stage reload or weapon inspect!
+        if (vm.magazinePart) {
+          vm.magazinePart.position.copy(vm.magazineBasePos);
+          vm.magazinePart.rotation.set(0, 0, 0);
+          vm.magazinePart.visible = true;
+        }
+        if (vm.reloadShellMesh) {
+          vm.reloadShellMesh.visible = false;
+        }
+        if (vm.leftHandGroup) {
+          vm.leftHandGroup.position.copy(vm.leftHandBasePos);
+          vm.leftHandGroup.rotation.copy(vm.leftHandBaseRot);
+        }
+        let reloadAnimatedBoltApplied = false;
+
+        // =====================================================================
+        // TRUE 4-STAGE MULTI-PART DUAL-HAND TACTICAL RELOAD CHOREOGRAPHY!
+        // =====================================================================
         if (viewer.reloadTimer > 0 && viewer.reloadDuration > 0) {
-          const p = 1 - viewer.reloadTimer / viewer.reloadDuration;
-          const dip = Math.sin(p * Math.PI);
-          posY -= dip * 0.14;
-          rotX = -dip * 0.42;
-          rotZ = dip * 0.36;
+          const p = Math.max(0, Math.min(1, 1 - viewer.reloadTimer / viewer.reloadDuration));
+          const smooth = (a: number, b: number, x: number) => {
+            const k = Math.max(0, Math.min(1, (x - a) / Math.max(1e-4, b - a)));
+            return k * k * (3 - 2 * k);
+          };
+
+          if (vm.reloadStyle === 'mag_rifle' || vm.reloadStyle === 'mag_pistol') {
+            // Stage 1 (0..0.18): Cant weapon 24° left exposing magwell & left hand grabs mag
+            // Stage 2 (0.18..0.46): Left hand pulls real 3D magazine straight down out of magwell!
+            // Stage 3 (0.46..0.74): Fresh 3D magazine slides up & slaps home into magwell with upward impulse!
+            // Stage 4 (0.74..1.00): Left hand reaches charging handle / slide, racks bolt back & snaps forward!
+            const cantIn = smooth(0.0, 0.16, p);
+            const cantOut = 1 - smooth(0.84, 1.0, p);
+            const cant = cantIn * cantOut;
+
+            // Physical seat-slap impulse at p = 0.73 and bolt-rack kick at p = 0.86!
+            const slapPulse = Math.exp(-Math.pow((p - 0.73) / 0.038, 2));
+            const rackPulse = Math.exp(-Math.pow((p - 0.87) / 0.042, 2));
+
+            posX -= cant * 0.038;
+            posY += cant * 0.022 + slapPulse * 0.024 - rackPulse * 0.012;
+            posZ += rackPulse * 0.022;
+            rotZ += cant * (vm.reloadStyle === 'mag_pistol' ? 0.48 : 0.42);
+            rotY += cant * 0.22;
+            rotX += cant * 0.08 + slapPulse * 0.09 - rackPulse * 0.08;
+
+            // Animate detachable 3D magazine!
+            if (vm.magazinePart) {
+              let magDrop = 0;
+              let magFwd = 0;
+              if (p >= 0.16 && p < 0.46) {
+                const outT = smooth(0.16, 0.42, p);
+                magDrop = -0.24 * outT;
+                magFwd = (vm.reloadStyle === 'mag_pistol' ? 0.04 : -0.035) * outT;
+              } else if (p >= 0.46 && p < 0.74) {
+                const inT = 1 - smooth(0.48, 0.72, p);
+                magDrop = -0.24 * inT;
+                magFwd = (vm.reloadStyle === 'mag_pistol' ? 0.04 : -0.035) * inT;
+              }
+              vm.magazinePart.position.set(
+                vm.magazineBasePos.x - Math.abs(magDrop) * 0.08,
+                vm.magazineBasePos.y + magDrop,
+                vm.magazineBasePos.z + magFwd
+              );
+              vm.magazinePart.visible = !(p > 0.41 && p < 0.5);
+            }
+
+            // Animate Left Support Hand following magazine -> charging handle -> forend!
+            if (vm.leftHandGroup) {
+              const base = vm.leftHandBasePos;
+              const target = base.clone();
+              if (p < 0.75) {
+                const toMag = smooth(0.0, 0.15, p);
+                const dropY =
+                  p < 0.46
+                    ? -0.22 * smooth(0.16, 0.42, p)
+                    : -0.22 * (1 - smooth(0.48, 0.72, p));
+                const magPos = new THREE.Vector3(
+                  vm.magGrabPos.x - 0.015,
+                  vm.magGrabPos.y + dropY,
+                  vm.magGrabPos.z
+                );
+                target.lerp(magPos, toMag);
+              } else {
+                const toCharge = smooth(0.75, 0.83, p) * (1 - smooth(0.91, 1.0, p));
+                const pullZ = smooth(0.82, 0.88, p) * (1 - smooth(0.88, 0.94, p)) * 0.058;
+                const chargePos = new THREE.Vector3(
+                  vm.chargeGrabPos.x - 0.02,
+                  vm.chargeGrabPos.y - 0.01,
+                  vm.chargeGrabPos.z + pullZ
+                );
+                target.lerp(chargePos, toCharge);
+              }
+              vm.leftHandGroup.position.copy(target);
+            }
+
+            // Rack reciprocating bolt / pistol slide at Stage 4 (p = 0.80..0.94)!
+            if (vm.animatedPart && p >= 0.8 && p <= 0.95) {
+              const pull = smooth(0.8, 0.87, p) * (1 - smooth(0.88, 0.94, p));
+              vm.animatedPart.position.z = vm.animatedPartBaseZ + pull * 0.058;
+              reloadAnimatedBoltApplied = true;
+            }
+          } else if (vm.reloadStyle === 'shell_shotgun') {
+            // Pump-Shotgun: Cant receiver revealing bottom loading port -> feed 2 crimson 12ga shells -> rack pump!
+            const cant = smooth(0.0, 0.14, p) * (1 - smooth(0.82, 1.0, p));
+            posX -= cant * 0.04;
+            posY += cant * 0.032;
+            rotZ += cant * 0.56;
+            rotY += cant * 0.24;
+            rotX += cant * 0.12;
+
+            if (p >= 0.15 && p < 0.74) {
+              // Two crisp shell-insertion cycles
+              const cycleP = ((p - 0.15) / 0.59) * 2;
+              const sub = cycleP - Math.floor(cycleP);
+              const pushUp = smooth(0.15, 0.72, sub);
+              const insertPop = Math.exp(-Math.pow((sub - 0.72) / 0.08, 2));
+              posY += insertPop * 0.012;
+              if (vm.reloadShellMesh) {
+                vm.reloadShellMesh.visible = sub < 0.78;
+                vm.reloadShellMesh.position.set(
+                  vm.magGrabPos.x,
+                  vm.magGrabPos.y - 0.09 * (1 - pushUp),
+                  vm.magGrabPos.z + 0.03 * (1 - pushUp)
+                );
+              }
+              if (vm.leftHandGroup) {
+                vm.leftHandGroup.position.set(
+                  vm.magGrabPos.x - 0.018,
+                  vm.magGrabPos.y - 0.095 * (1 - pushUp) - 0.015,
+                  vm.magGrabPos.z + 0.03
+                );
+              }
+            } else if (p >= 0.74) {
+              // Final energetic shotgun pump rack!
+              const pumpPull = smooth(0.76, 0.85, p) * (1 - smooth(0.86, 0.96, p));
+              if (vm.animatedPart) {
+                vm.animatedPart.position.z = vm.animatedPartBaseZ + pumpPull * 0.088;
+                reloadAnimatedBoltApplied = true;
+              }
+              if (vm.leftHandGroup) {
+                vm.leftHandGroup.position.copy(vm.leftHandBasePos);
+                vm.leftHandGroup.position.z += pumpPull * 0.088;
+              }
+              posZ += pumpPull * 0.022;
+            }
+          } else if (vm.reloadStyle === 'swing_revolver') {
+            // Revolver: Swing 6-chamber cylinder 60° out to left, insert rounds, wrist-flick snap shut!
+            const swingOpen = smooth(0.08, 0.22, p) * (1 - smooth(0.76, 0.88, p));
+            const snapFlick = Math.exp(-Math.pow((p - 0.86) / 0.04, 2));
+            posY += swingOpen * 0.025;
+            rotZ += swingOpen * 0.22 - snapFlick * 0.36;
+            rotX += swingOpen * 0.24;
+            if (vm.animatedPart) {
+              vm.animatedPart.rotation.z = -swingOpen * 1.05;
+              reloadAnimatedBoltApplied = true;
+            }
+            if (vm.leftHandGroup && p >= 0.2 && p <= 0.78) {
+              const loadMotion = Math.sin(((p - 0.2) / 0.58) * Math.PI * 2) * 0.025;
+              vm.leftHandGroup.position.set(-0.045, 0.005 + loadMotion, -0.02 + loadMotion);
+            }
+          }
+        } else if (this.inspectTimer > 0) {
+          // ===================================================================
+          // [I] VALORANT / CS2 WEAPON INSPECT FLOURISH!
+          // ===================================================================
+          const ip = 1 - this.inspectTimer / this.inspectDuration;
+          const env = Math.sin(Math.min(1, ip * 4) * (Math.PI * 0.5)) *
+            Math.sin(Math.min(1, (1 - ip) * 4.5) * (Math.PI * 0.5));
+          const phase = Math.sin(ip * Math.PI * 2);
+          posX -= env * 0.055;
+          posY += env * 0.042;
+          posZ -= env * 0.02;
+          if (isKnifeHold) {
+            rotX += env * 0.35;
+            rotZ += ip * Math.PI * 2 * env;
+          } else {
+            rotZ += phase * 0.54 * env;
+            rotY += phase * 0.42 * env;
+            rotX += env * 0.14;
+            if (vm.leftHandGroup && ip < 0.55) {
+              const drop = Math.sin((ip / 0.55) * Math.PI);
+              vm.leftHandGroup.position.y -= drop * 0.085;
+            }
+          }
         }
 
         const kickZ = this.viewmodelRecoilKick * (1 - viewer.adsAmount * 0.65);
         this.viewmodelRoot.position.set(
-          posX + Math.cos(t * 8.5) * bobScale,
-          posY + Math.abs(Math.sin(t * 8.5)) * bobScale - kickZ * 0.14,
+          posX + Math.cos(t * bobFreq) * bobScale,
+          posY + Math.abs(Math.sin(t * bobFreq)) * bobScale - kickZ * 0.14,
           posZ + kickZ
         );
         this.viewmodelRoot.rotation.set(
@@ -1710,15 +2575,14 @@ export class DeadshiftRenderer {
         );
         this.camera.updateMatrixWorld(true);
 
-        // Animate mechanical reciprocating bolt / pistol slide / shotgun pump!
-        if (this.currentViewmodel?.animatedPart) {
+        // Animate firing reciprocating bolt / pistol slide / shotgun pump / revolver cylinder when not overridden by reload!
+        if (vm.animatedPart && !reloadAnimatedBoltApplied) {
           const cycle = Math.sin((this.mechanicalCycleTimer / 0.16) * Math.PI);
           if (wStats.id === 'magnum') {
-            this.currentViewmodel.animatedPart.rotation.z = cycle * (Math.PI / 3);
+            vm.animatedPart.rotation.z = cycle * (Math.PI / 3);
           } else {
-            const travel = wStats.id === 'breacher' ? 0.075 : 0.042;
-            this.currentViewmodel.animatedPart.position.z =
-              this.currentViewmodel.animatedPartBaseZ + cycle * travel;
+            const travel = wStats.id === 'breacher' ? 0.078 : 0.046;
+            vm.animatedPart.position.z = vm.animatedPartBaseZ + cycle * travel;
           }
         }
       }
@@ -2031,9 +2895,13 @@ export class DeadshiftRenderer {
   }
 
   private executeRender(dt: number): void {
+    const nowSec = performance.now() * 0.001;
     this.chromaticPulse = Math.max(0, this.chromaticPulse - dt * 2.4);
+    for (const skyMat of this.activeSkyMaterials) {
+      skyMat.uniforms.uTime.value = nowSec;
+    }
     if (this.gradePass) {
-      this.gradePass.uniforms.uTime.value = performance.now() * 0.001;
+      this.gradePass.uniforms.uTime.value = nowSec;
       this.gradePass.uniforms.uChromatic.value = this.chromaticPulse;
     }
 

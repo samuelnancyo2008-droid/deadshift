@@ -3,15 +3,17 @@ import type {
   BotCommandType,
   BotDifficulty,
   LobbyState,
+  MapIdOrRandom,
   PlayerInput,
   PlayerLoadout,
+  TacticalMapId,
   TeamId,
   WorldSnapshot,
 } from '@deadshift/shared';
 
 export interface NetworkCallbacks {
   onLobbyUpdate: (lobby: LobbyState) => void;
-  onMatchStart: (payload: { playerId: string; roomCode: string }) => void;
+  onMatchStart: (payload: { playerId: string; roomCode: string; mapId?: TacticalMapId }) => void;
   onSnapshot: (snap: WorldSnapshot) => void;
   onStatus: (msg: string) => void;
   onError: (msg: string) => void;
@@ -91,7 +93,7 @@ export class MultiplayerClient {
 
       this.socket.on(
         'match:started',
-        (payload: { playerId: string; roomCode: string }) => {
+        (payload: { playerId: string; roomCode: string; mapId?: TacticalMapId }) => {
           this.playerId = payload.playerId;
           this.roomCode = payload.roomCode;
           this.cb.onMatchStart(payload);
@@ -138,9 +140,10 @@ export class MultiplayerClient {
   public createLobby(
     name: string,
     loadout: PlayerLoadout,
-    botDifficulty: BotDifficulty
+    botDifficulty: BotDifficulty,
+    mapId: MapIdOrRandom = 'haven_coast'
   ): void {
-    this.socket?.emit('lobby:create', { name, loadout, botDifficulty });
+    this.socket?.emit('lobby:create', { name, loadout, botDifficulty, mapId });
   }
 
   public joinLobby(code: string, name: string, loadout: PlayerLoadout): void {
@@ -154,9 +157,10 @@ export class MultiplayerClient {
   public quickMatch(
     name: string,
     loadout: PlayerLoadout,
-    botDifficulty: BotDifficulty
+    botDifficulty: BotDifficulty,
+    mapId: MapIdOrRandom = 'random'
   ): void {
-    this.socket?.emit('matchmaking:join', { name, loadout, botDifficulty });
+    this.socket?.emit('matchmaking:join', { name, loadout, botDifficulty, mapId });
   }
 
   public switchTeam(team: TeamId): void {
@@ -165,6 +169,14 @@ export class MultiplayerClient {
 
   public setDifficulty(botDifficulty: BotDifficulty): void {
     this.socket?.emit('lobby:difficulty', { botDifficulty });
+  }
+
+  public setMap(mapId: MapIdOrRandom): void {
+    this.socket?.emit('lobby:map', { mapId });
+  }
+
+  public toggleReady(ready?: boolean): void {
+    this.socket?.emit('lobby:ready', { ready });
   }
 
   public startMatch(): void {

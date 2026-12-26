@@ -8,6 +8,7 @@ import { Server, type Socket } from 'socket.io';
 import type {
   BotCommandType,
   BotDifficulty,
+  MapIdOrRandom,
   PlayerInput,
   PlayerLoadout,
   TeamId,
@@ -20,6 +21,7 @@ interface QueueEntry {
   name: string;
   loadout?: Partial<PlayerLoadout>;
   botDifficulty: BotDifficulty;
+  mapId?: MapIdOrRandom;
   timer: NodeJS.Timeout;
 }
 
@@ -111,12 +113,18 @@ export function createDeadshiftServer(options?: {
     if (entries.length === 0) return;
     const code = generateRoomCode(new Set(rooms.keys()));
     const diff = entries[0].botDifficulty;
-    const room = new GameRoom(io, code, diff, (c) => {
-      rooms.delete(c);
-      for (const [tok, rc] of Array.from(tokenToRoom.entries())) {
-        if (rc === c) tokenToRoom.delete(tok);
-      }
-    });
+    const room = new GameRoom(
+      io,
+      code,
+      diff,
+      (c) => {
+        rooms.delete(c);
+        for (const [tok, rc] of Array.from(tokenToRoom.entries())) {
+          if (rc === c) tokenToRoom.delete(tok);
+        }
+      },
+      entries[0].mapId ?? 'random'
+    );
     rooms.set(code, room);
 
     entries.forEach((entry, idx) => {
@@ -172,6 +180,7 @@ export function createDeadshiftServer(options?: {
         name?: string;
         loadout?: Partial<PlayerLoadout>;
         botDifficulty?: BotDifficulty;
+        mapId?: MapIdOrRandom;
       }) => {
         removeFromQueue(socket.id);
         const code = generateRoomCode(new Set(rooms.keys()));
@@ -184,7 +193,8 @@ export function createDeadshiftServer(options?: {
             for (const [tok, rc] of Array.from(tokenToRoom.entries())) {
               if (rc === c) tokenToRoom.delete(tok);
             }
-          }
+          },
+          payload?.mapId ?? 'haven_coast'
         );
         rooms.set(code, room);
         const res = room.addMember({
@@ -235,6 +245,7 @@ export function createDeadshiftServer(options?: {
         name?: string;
         loadout?: Partial<PlayerLoadout>;
         botDifficulty?: BotDifficulty;
+        mapId?: MapIdOrRandom;
       }) => {
         removeFromQueue(socket.id);
         const entry: QueueEntry = {
@@ -243,6 +254,7 @@ export function createDeadshiftServer(options?: {
           name: payload?.name || auth.name || 'Operator',
           loadout: payload?.loadout,
           botDifficulty: payload?.botDifficulty ?? 'tactician',
+          mapId: payload?.mapId,
           timer: setTimeout(() => {
             // If still waiting after grace window, start 3v3 match filled with tactical bots
             const idx = matchmakingQueue.findIndex((q) => q.socket.id === socket.id);
@@ -253,7 +265,7 @@ export function createDeadshiftServer(options?: {
           }, quickMatchGraceMs),
         };
         matchmakingQueue.push(entry);
-        socket.emit('match:status', 'Suche Mitspieler für 3v3 auf WERK 04...');
+        socket.emit('match:status', 'Suche Mitspieler für 3v3 Taktik-Einsatz...');
 
         // Pair immediately as soon as 2+ human players are waiting (Attack vs Defense + Bot fill)
         if (matchmakingQueue.length >= 2) {
@@ -271,6 +283,16 @@ export function createDeadshiftServer(options?: {
     socket.on('lobby:difficulty', (payload: { botDifficulty: BotDifficulty }) => {
       const code = socketToRoom.get(socket.id);
       if (code) rooms.get(code)?.setDifficulty(socket.id, payload.botDifficulty);
+    });
+
+    socket.on('lobby:map', (payload: { mapId: MapIdOrRandom }) => {
+      const code = socketToRoom.get(socket.id);
+      if (code && payload?.mapId) rooms.get(code)?.setMap(socket.id, payload.mapId);
+    });
+
+    socket.on('lobby:ready', (payload?: { ready?: boolean }) => {
+      const code = socketToRoom.get(socket.id);
+      if (code) rooms.get(code)?.setReady(socket.id, payload?.ready);
     });
 
     socket.on('lobby:start', () => {

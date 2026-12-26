@@ -146,4 +146,68 @@ describe('DEADSHIFT Authoritative Socket.io Multiplayer', () => {
       q2.disconnect();
     }
   });
+
+  it('syncs Fortnite 3D Squad Lobby map selection (lobby:map), ready status (lobby:ready), and launches on selected new map', async () => {
+    const url = `http://127.0.0.1:${port}`;
+    const host = io(url, {
+      transports: ['websocket'],
+      auth: { sessionToken: 'tok_fn_host', name: 'HostOp' },
+    });
+    const mate = io(url, {
+      transports: ['websocket'],
+      auth: { sessionToken: 'tok_fn_mate', name: 'MateOp' },
+    });
+
+    try {
+      await Promise.all([waitForEvent(host, 'connect'), waitForEvent(mate, 'connect')]);
+
+      const createdP = waitForEvent<LobbyState>(host, 'lobby:state');
+      host.emit('lobby:create', {
+        name: 'HostOp',
+        botDifficulty: 'elite',
+        mapId: 'haven_coast',
+      });
+      const created = await createdP;
+      expect(created.mapId).toBe('haven_coast');
+
+      const joinHostP = waitForEvent<LobbyState>(host, 'lobby:state');
+      const joinedP = waitForEvent<LobbyState>(mate, 'lobby:state');
+      mate.emit('lobby:join', {
+        code: created.code,
+        name: 'MateOp',
+        loadout: { primary: 'longshot' },
+      });
+      const [, joined] = await Promise.all([joinHostP, joinedP]);
+      expect(joined.players.find((p) => p.name === 'MateOp')?.primaryWeapon).toBe('longshot');
+
+      // Mate toggles ready -> broadcasted in LobbyState to both sockets
+      const readyHostP = waitForEvent<LobbyState>(host, 'lobby:state');
+      const readyMateP = waitForEvent<LobbyState>(mate, 'lobby:state');
+      mate.emit('lobby:ready', { ready: true });
+      const [afterReady] = await Promise.all([readyHostP, readyMateP]);
+      expect(afterReady.players.find((p) => p.name === 'MateOp')?.ready).toBe(true);
+
+      // Host switches map to neo_shibuya -> broadcasted to both sockets
+      const mapHostP = waitForEvent<LobbyState>(host, 'lobby:state');
+      const mapChangedP = waitForEvent<LobbyState>(mate, 'lobby:state');
+      host.emit('lobby:map', { mapId: 'neo_shibuya' });
+      const [, afterMap] = await Promise.all([mapHostP, mapChangedP]);
+      expect(afterMap.mapId).toBe('neo_shibuya');
+
+      // Host launches match -> snapshot reports mapId === 'neo_shibuya'
+      const startedP = waitForEvent<{ playerId: string; roomCode: string; mapId?: string }>(
+        mate,
+        'match:started'
+      );
+      host.emit('lobby:start');
+      const started = await startedP;
+      expect(started.mapId).toBe('neo_shibuya');
+
+      const snap = await waitForEvent<WorldSnapshot>(mate, 'match:snapshot');
+      expect(snap.mapId).toBe('neo_shibuya');
+    } finally {
+      host.disconnect();
+      mate.disconnect();
+    }
+  });
 });

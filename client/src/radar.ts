@@ -50,7 +50,7 @@ export class TacticalRadar {
 
     // 1. Draw structural walls & cover matching viewer's current floor
     for (const b of map.boxes) {
-      if (b.tag === 'floor' || b.tag === 'trim') continue;
+      if (b.visualOnly || b.tag === 'floor' || b.tag === 'trim') continue;
       const boxFloor = b.min.y >= 3.8 ? 1 : 0;
       const spansBoth = b.min.y < 1 && b.max.y > 5;
       if (!spansBoth && boxFloor !== viewerFloor) continue;
