@@ -199,21 +199,25 @@ export class MaterialLibrary {
 
     // Operator PBR Materials (Ripstop Cordura Normal Map + Kevlar + Reflective Visor)
     this.corduraAttack = new THREE.MeshStandardMaterial({
-      color: 0x3b352d,
+      color: 0x26231e,
+      map: fabric.map,
       normalMap: fabric.normalMap,
-      normalScale: new THREE.Vector2(0.32, 0.32),
+      normalScale: new THREE.Vector2(0.68, 0.68),
       roughnessMap: fabric.roughnessMap,
-      roughness: 0.88,
-      metalness: 0.04,
+      roughness: 0.92,
+      metalness: 0.02,
+      envMapIntensity: 0.45,
     });
 
     this.corduraDefense = new THREE.MeshStandardMaterial({
-      color: 0x243344,
+      color: 0x1b2633,
+      map: fabric.map,
       normalMap: fabric.normalMap,
-      normalScale: new THREE.Vector2(0.32, 0.32),
+      normalScale: new THREE.Vector2(0.68, 0.68),
       roughnessMap: fabric.roughnessMap,
-      roughness: 0.86,
-      metalness: 0.06,
+      roughness: 0.9,
+      metalness: 0.03,
+      envMapIntensity: 0.45,
     });
 
     this.kevlarAttack = new THREE.MeshStandardMaterial({

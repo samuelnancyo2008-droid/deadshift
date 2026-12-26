@@ -1626,45 +1626,59 @@ function buildRealisticFirstPersonHands(params: {
   // Support Thumb resting cleanly high along left side of handguard (modern C-clamp grip!)
   addFinger(lHand, -0.022, 0.018, -0.008, 0.032, 0.024, 0.0086, [-0.28, 0.18, 0], 0.25);
 
-  // Seamless collinear left wrist cuff -> tactical dive watch -> Crye Combat Shirt forearm!
-  const lWristStart = new THREE.Vector3(-0.016, -0.006, 0.028);
-  const lElbowEnd = new THREE.Vector3(-0.24, -0.17, 0.36);
+  // Seamless collinear left wrist cuff -> tactical dive watch -> Crye Combat Shirt forearm angled naturally to left shoulder!
+  const cuffTrimMat = team === 'attack' ? mats.kevlarAttack : mats.kevlarDefense;
+  const lWristStart = new THREE.Vector3(-0.018, -0.008, 0.026);
+  const lElbowEnd = new THREE.Vector3(-0.39, -0.26, 0.27);
 
   const lWristCuff = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.031, 0.035, 0.075, 14),
-    mats.gloveCarbon
+    new THREE.CylinderGeometry(0.029, 0.033, 0.068, 14),
+    mats.gloveLeather
   );
-  orientAlong(lWristCuff, lWristStart, lElbowEnd, 0.12);
+  orientAlong(lWristCuff, lWristStart, lElbowEnd, 0.11);
+
+  const lVelcroStrap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0335, 0.0345, 0.018, 14),
+    mats.rubberMatte
+  );
+  orientAlong(lVelcroStrap, lWristStart, lElbowEnd, 0.16);
 
   const watchGroup = new THREE.Group();
-  orientAlong(watchGroup, lWristStart, lElbowEnd, 0.23);
+  orientAlong(watchGroup, lWristStart, lElbowEnd, 0.22);
   const watchStrap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.036, 0.036, 0.018, 16),
+    new THREE.CylinderGeometry(0.035, 0.035, 0.018, 16),
     mats.rubberMatte
   );
   const watchBezel = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.014, 0.014, 0.007, 16),
-    mats.gunmetal
+    new THREE.CylinderGeometry(0.0135, 0.0135, 0.007, 16),
+    mats.parkerizedSteel
   );
-  watchBezel.position.set(0, 0, -0.035);
+  watchBezel.position.set(0, 0, -0.034);
   watchBezel.rotation.x = Math.PI / 2;
   const watchFace = new THREE.Mesh(
-    new THREE.CircleGeometry(0.011, 16),
+    new THREE.CircleGeometry(0.0105, 16),
     mats.scopeInnerMatte
   );
-  watchFace.position.set(0, 0, -0.039);
+  watchFace.position.set(0, 0, -0.038);
   watchFace.rotation.y = Math.PI;
-  const wHand1 = new THREE.Mesh(new THREE.BoxGeometry(0.0018, 0.008, 0.001), mats.opticGlowGreen);
-  wHand1.position.set(0, 0.0025, -0.0395);
+  const wHand1 = new THREE.Mesh(new THREE.BoxGeometry(0.0016, 0.0075, 0.001), mats.opticGlowGreen);
+  wHand1.position.set(0, 0.0022, -0.0385);
   wHand1.rotation.z = 0.5;
   watchGroup.add(watchStrap, watchBezel, watchFace, wHand1);
 
+  // Rolled tactical sleeve cuff collar + sculpted forearm + elbow pad
+  const lSleeveCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.038, 0.041, 0.045, 14),
+    cuffTrimMat
+  );
+  orientAlong(lSleeveCollar, lWristStart, lElbowEnd, 0.31);
+
   const lForearm = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.038, 0.34, 8, 14),
+    new THREE.CapsuleGeometry(0.039, 0.33, 8, 14),
     sleeveMat
   );
-  orientAlong(lForearm, lWristStart, lElbowEnd, 0.62);
-  lHand.add(lWristCuff, watchGroup, lForearm);
+  orientAlong(lForearm, lWristStart, lElbowEnd, 0.64);
+  lHand.add(lWristCuff, lVelcroStrap, watchGroup, lSleeveCollar, lForearm);
   g.add(lHand);
 
   return g;
