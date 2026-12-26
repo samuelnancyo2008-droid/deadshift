@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeEffectiveWeaponStats,
+  createShootingRangeMap,
   createWerk04Map,
   expandStairsToBoxes,
   findWaypointPath,
@@ -394,5 +395,132 @@ describe('DEADSHIFT WERK 04 Map, Hardcore Bomb/Defuse Rules & Tactical Bot AI', 
     expect(def.alive).toBe(true);
     expect(def.hp).toBeGreaterThan(80);
     expect(def.armor).toBeLessThan(50);
+  });
+
+  it('climbs all 6 staircases (center & side lanes) cleanly to full landing height with ZERO jumps and never gets stuck on edges', () => {
+    const werk = createWerk04Map();
+    const range = createShootingRangeMap();
+    const wStats = computeEffectiveWeaponStats('vanguard');
+
+    const sim = new MatchSimulation({
+      mode: 'bomb_defuse',
+      botDifficulty: 'tactician',
+      humans: [{ id: 'tester', name: 'Tester', team: 'attack' }],
+      fillWithBots: false,
+      seed: 303,
+    });
+    const p = sim.players[0];
+
+    const walkStraight = (
+      map: typeof werk,
+      start: { x: number; y: number; z: number },
+      yaw: number,
+      ticks: number
+    ) => {
+      p.pos = { ...start };
+      p.vel = { x: 0, y: 0, z: 0 };
+      p.onGround = true;
+      p.crouchAmount = 0;
+      for (let i = 0; i < ticks; i++) {
+        movePlayer(
+          map,
+          p,
+          idleInput({ yaw, moveForward: 1, sprint: true, jump: false }),
+          wStats,
+          1 / 60,
+          false
+        );
+      }
+    };
+
+    // 1. Central Atrium Staircase (center X=0 AND right edge X=1.9): climbs Y=0 -> 4.4 onto f1_mid_bridge (Z < -4.2)
+    for (const laneX of [0, -1.9, 1.9]) {
+      walkStraight(werk, { x: laneX, y: 0, z: 6.4 }, 0, 140);
+      expect(p.pos.y).toBeCloseTo(4.4, 2);
+      expect(p.pos.z).toBeLessThan(-4.3);
+      expect(p.onGround).toBe(true);
+    }
+
+    // 2. West Stairwell Lower Flight 1A (X=-20.1 and edge X=-19.0) -> Mezzanine (Y=2.2) -> Upper Flight 1B (X=-16.0 and right edge X=-14.7) -> f1_south (Y=4.4)
+    for (const off of [0, 0.9]) {
+      walkStraight(werk, { x: -20.1 + off, y: 0, z: 8.6 }, 0, 120);
+      expect(p.pos.y).toBeCloseTo(2.2, 2);
+      expect(p.pos.z).toBeLessThan(0.5);
+
+      walkStraight(werk, { x: -15.9 + off * 1.2, y: 2.2, z: 0.2 }, Math.PI, 125);
+      expect(p.pos.y).toBeCloseTo(4.4, 2);
+      expect(p.pos.z).toBeGreaterThan(8.3);
+      expect(p.onGround).toBe(true);
+    }
+
+    // 3. Exterior East Steel Staircase (X=16.8): climbs Y=0 -> 4.4 onto f1_ext_steel (Z < -4.3)
+    walkStraight(werk, { x: 16.8, y: 0, z: 6.2 }, 0, 140);
+    expect(p.pos.y).toBeCloseTo(4.4, 2);
+    expect(p.pos.z).toBeLessThan(-4.3);
+
+    // 4. North Defender Staircase (center X=-10.2 & right lane X=-8.8): climbs Y=0 -> 4.4 onto Site A (Z > -8.2)
+    for (const laneX of [-10.2, -8.8]) {
+      walkStraight(werk, { x: laneX, y: 0, z: -17.3 }, Math.PI, 140);
+      expect(p.pos.y).toBeCloseTo(4.4, 2);
+      expect(p.pos.z).toBeGreaterThan(-8.2);
+      expect(p.onGround).toBe(true);
+    }
+
+    // 5. Shooting Range Steel Staircase: climbs Y=0 -> 2.5 onto sr_plat (Z < -8.3)
+    walkStraight(range, { x: 12.8, y: 0, z: -1.4 }, 0, 115);
+    expect(p.pos.y).toBeCloseTo(2.5, 2);
+    expect(p.pos.z).toBeLessThan(-8.3);
+
+    // 6. Anti-Stuck Edge-Drop Test: walk sideways off Central Stair & off a crate, then verify immediate free movement!
+    p.pos = { x: 2.25, y: 3.1, z: -1.0 };
+    p.vel = { x: 0, y: 0, z: 0 };
+    p.onGround = true;
+    // Step right off the staircase side edge and let gravity land on ground Y=0
+    for (let i = 0; i < 65; i++) {
+      movePlayer(
+        werk,
+        p,
+        idleInput({ yaw: -Math.PI / 2, moveForward: i < 20 ? 1 : 0 }),
+        wStats,
+        1 / 60,
+        false
+      );
+    }
+    expect(p.pos.y).toBeCloseTo(0, 2);
+    // Must move freely along Z and +X immediately without being trapped in stair flank!
+    const resAfterStairDrop = movePlayer(
+      werk,
+      p,
+      idleInput({ yaw: 0, moveForward: 1 }),
+      wStats,
+      1 / 60,
+      false
+    );
+    expect(resAfterStairDrop.movedDist).toBeGreaterThan(0.01);
+
+    // Step off top of Site B Wood Crate (5.0..6.6, Y=1.55, -13.5..-11.9) and verify zero stuck ticks!
+    p.pos = { x: 6.45, y: 1.55, z: -12.7 };
+    p.vel = { x: 0, y: 0, z: 0 };
+    p.onGround = true;
+    for (let i = 0; i < 55; i++) {
+      movePlayer(
+        werk,
+        p,
+        idleInput({ yaw: -Math.PI / 2, moveForward: i < 15 ? 1 : 0 }),
+        wStats,
+        1 / 60,
+        false
+      );
+    }
+    expect(p.pos.y).toBeCloseTo(0, 2);
+    const resAfterCrateDrop = movePlayer(
+      werk,
+      p,
+      idleInput({ yaw: 0, moveForward: 1 }),
+      wStats,
+      1 / 60,
+      false
+    );
+    expect(resAfterCrateDrop.movedDist).toBeGreaterThan(0.01);
   });
 });

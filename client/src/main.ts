@@ -190,6 +190,12 @@ class DeadshiftApp {
 
   private applyInviteLinkFromUrl(): void {
     const params = new URLSearchParams(window.location.search);
+    const rawServer = params.get('server')?.trim().replace(/\/+$/, '') ?? '';
+    if (rawServer && /^https?:\/\//i.test(rawServer)) {
+      this.profile.customServerUrl = rawServer;
+      saveProfile(this.profile);
+      $<HTMLInputElement>('mp-server-url-input').value = rawServer;
+    }
     const rawRoom = params.get('room')?.trim().toUpperCase() ?? '';
     const cleaned = rawRoom.replace(/[^A-Z0-9]/g, '').slice(0, 6);
     if (cleaned.length < 4) return;
@@ -256,7 +262,11 @@ class DeadshiftApp {
       } else if (this.selectedPlayMode === 'quickplay') {
         $('mp-status-text').textContent = 'Suche schnelles 3v3-Match...';
         try {
-          await this.net.connect(this.profile.sessionToken, this.profile.name);
+          await this.net.connect(
+            this.profile.sessionToken,
+            this.profile.name,
+            this.profile.customServerUrl
+          );
           const diff = $<HTMLSelectElement>('qp-diff-select').value as BotDifficulty;
           this.net.quickMatch(this.profile.name, this.profile.loadout, diff);
         } catch {
@@ -265,7 +275,11 @@ class DeadshiftApp {
       } else if (this.selectedPlayMode === 'private') {
         $('mp-status-text').textContent = 'Erstelle private 3v3-Lobby...';
         try {
-          await this.net.connect(this.profile.sessionToken, this.profile.name);
+          await this.net.connect(
+            this.profile.sessionToken,
+            this.profile.name,
+            this.profile.customServerUrl
+          );
           const diff = $<HTMLSelectElement>('solo-diff-select').value as BotDifficulty;
           this.net.createLobby(this.profile.name, this.profile.loadout, diff);
         } catch {
@@ -284,12 +298,27 @@ class DeadshiftApp {
       }
       $('mp-status-text').textContent = `Trete Raum ${code} bei...`;
       try {
-        await this.net.connect(this.profile.sessionToken, this.profile.name);
+        await this.net.connect(
+          this.profile.sessionToken,
+          this.profile.name,
+          this.profile.customServerUrl
+        );
         this.net.joinLobby(code, this.profile.name, this.profile.loadout);
       } catch {
         // Error callback displays status
       }
     });
+
+    // Custom Multiplayer Server URL input (for GitHub Pages / remote backend)
+    const serverUrlInput = $<HTMLInputElement>('mp-server-url-input');
+    serverUrlInput.value = this.profile.customServerUrl || '';
+    const saveCustomServer = () => {
+      this.profile.customServerUrl = serverUrlInput.value.trim().replace(/\/+$/, '');
+      serverUrlInput.value = this.profile.customServerUrl;
+      saveProfile(this.profile);
+    };
+    serverUrlInput.addEventListener('change', saveCustomServer);
+    serverUrlInput.addEventListener('blur', saveCustomServer);
 
     // 3D Gunsmith Category Switcher
     document.querySelectorAll<HTMLButtonElement>('.gs3d-cat').forEach((btn) => {
@@ -385,6 +414,10 @@ class DeadshiftApp {
     $('mode-config-quickplay').classList.toggle('hidden', this.selectedPlayMode !== 'quickplay');
     $('mode-config-private').classList.toggle('hidden', this.selectedPlayMode !== 'private');
     $('mode-config-range').classList.toggle('hidden', this.selectedPlayMode !== 'range');
+    const showServerBox =
+      (this.selectedPlayMode === 'quickplay' || this.selectedPlayMode === 'private') &&
+      (window.location.hostname.endsWith('github.io') || Boolean(this.profile.customServerUrl));
+    $('mp-server-url-box').classList.toggle('hidden', !showServerBox);
 
     const ctaMap: Record<PlayModeId, { label: string; sub: string }> = {
       solo: { label: 'EINSATZ STARTEN', sub: 'WERK 04 · 3v3 SOLO VS. BOTS' },
@@ -767,14 +800,19 @@ class DeadshiftApp {
     saveProfile(this.profile);
     this.syncProfileToUI();
 
+    const ctrlWarn =
+      newCode === 'ControlLeft' || newCode === 'ControlRight'
+        ? ' · Hinweis: Im Browser-Fenster kann Strg+W den Tab schließen (Vollbild nutzen!)'
+        : '';
+
     if (swappedWith) {
       this.setKeybindStatus(
-        `Getauscht: ${getActionLabel(action)} (${formatInputCode(newCode)}) ↔ ${getActionLabel(swappedWith)} (${formatInputCode(keybinds[swappedWith])})`,
+        `Getauscht: ${getActionLabel(action)} (${formatInputCode(newCode)}) ↔ ${getActionLabel(swappedWith)} (${formatInputCode(keybinds[swappedWith])})${ctrlWarn}`,
         'swapped'
       );
     } else {
       this.setKeybindStatus(
-        `Gespeichert: ${getActionLabel(action)} → ${formatInputCode(newCode)}`,
+        `Gespeichert: ${getActionLabel(action)} → ${formatInputCode(newCode)}${ctrlWarn}`,
         'swapped'
       );
     }
@@ -905,7 +943,10 @@ class DeadshiftApp {
     $('btn-copy-invite').addEventListener('click', () => {
       const code = this.activeLobby?.code || this.net.roomCode;
       if (!code) return;
-      const inviteUrl = `${window.location.origin}/?room=${encodeURIComponent(code)}`;
+      const serverParam = this.profile.customServerUrl
+        ? `&server=${encodeURIComponent(this.profile.customServerUrl)}`
+        : '';
+      const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(code)}${serverParam}`;
       const onCopied = () => {
         $('lobby-msg').textContent = `Einladungslink kopiert: ${inviteUrl}`;
         const btn = $('btn-copy-invite');
@@ -962,6 +1003,14 @@ class DeadshiftApp {
     $('btn-pl-resume').addEventListener('click', (e) => {
       e.stopPropagation();
       this.audio.unlock();
+      this.gameplayFocused = true;
+      $('pointer-lock-prompt').classList.add('hidden');
+      this.requestPointerLock();
+    });
+    $('btn-pl-fullscreen').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.unlock();
+      this.toggleFullscreenWithKeyboardLock();
       this.gameplayFocused = true;
       $('pointer-lock-prompt').classList.add('hidden');
       this.requestPointerLock();
@@ -1115,6 +1164,26 @@ class DeadshiftApp {
       $('scoreboard-overlay').classList.add('hidden');
     });
 
+    // Guard against accidental Ctrl+W / Ctrl+R tab close during active matches
+    window.addEventListener('beforeunload', (e) => {
+      if (this.session !== 'menu') {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    // Engage Chromium Keyboard Lock in Fullscreen so even Strg+W / Strg+1..5 stay inside the game
+    document.addEventListener('fullscreenchange', () => {
+      const fsBtn = document.getElementById('btn-pl-fullscreen');
+      const isFs = Boolean(document.fullscreenElement);
+      if (fsBtn) fsBtn.textContent = isFs ? 'FENSTERMODUS' : 'VOLLBILD';
+      if (isFs && this.session !== 'menu') {
+        this.lockGameKeyboardShortcuts();
+      } else {
+        this.unlockGameKeyboardShortcuts();
+      }
+    });
+
     window.addEventListener('mousemove', (e) => {
       if (this.session === 'menu' || this.gunsmithModalOpen || this.settingsOpen) return;
       let dx = 0;
@@ -1183,40 +1252,57 @@ class DeadshiftApp {
       if (this.session !== 'menu') e.preventDefault();
     });
 
-    window.addEventListener('wheel', (e) => {
-      if ((!this.isPointerLocked && !this.gameplayFocused) || this.session === 'menu') return;
-      const dir = e.deltaY > 0 ? 1 : -1;
-      const me = this.getLocalPlayer();
-      for (let step = 1; step <= 5; step++) {
-        const candidate = ((((this.activeSlot - 1 + dir * step) % 5) + 5) % 5 + 1) as WeaponSlot;
-        if (
-          (candidate === 4 || candidate === 5) &&
-          me &&
-          me.alive &&
-          me.grenadeCounts[candidate === 4 ? 0 : 1] <= 0
-        ) {
-          continue;
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.session !== 'menu' && (e.ctrlKey || e.metaKey)) {
+          // Block Ctrl+Wheel browser zoom while in match
+          e.preventDefault();
         }
-        this.activeSlot = candidate;
-        break;
-      }
-    });
-
-    window.addEventListener('keydown', (e) => {
-      if (this.rebindingAction) return;
-      const code = e.code;
-      if (this.session === 'menu') return;
-
-      // Prevent browser default shortcuts for bound keys (Alt menu bar, Tab focus, Space scroll, Arrow scroll)
-      if (
-        code === 'AltLeft' ||
-        code === 'AltRight' ||
-        code === 'Space' ||
-        code === 'Tab' ||
-        (this.isCodeBound(code) && code.startsWith('Arrow'))
-      ) {
+        if ((!this.isPointerLocked && !this.gameplayFocused) || this.session === 'menu') return;
         e.preventDefault();
-      }
+        const dir = e.deltaY > 0 ? 1 : -1;
+        const me = this.getLocalPlayer();
+        for (let step = 1; step <= 5; step++) {
+          const candidate = ((((this.activeSlot - 1 + dir * step) % 5) + 5) % 5 + 1) as WeaponSlot;
+          if (
+            (candidate === 4 || candidate === 5) &&
+            me &&
+            me.alive &&
+            me.grenadeCounts[candidate === 4 ? 0 : 1] <= 0
+          ) {
+            continue;
+          }
+          this.activeSlot = candidate;
+          break;
+        }
+      },
+      { passive: false }
+    );
+
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (this.rebindingAction) return;
+        const code = e.code;
+        if (this.session === 'menu') return;
+
+        // Prevent browser shortcuts during active matches (Ctrl+R/S/D/F/E/A/B/Y/Q/W, Alt menu bar, Tab, Space, Arrows)
+        if (
+          e.ctrlKey ||
+          e.metaKey ||
+          code === 'ControlLeft' ||
+          code === 'ControlRight' ||
+          code === 'AltLeft' ||
+          code === 'AltRight' ||
+          code === 'Space' ||
+          code === 'Tab' ||
+          (this.isCodeBound(code) && code.startsWith('Arrow'))
+        ) {
+          if (code !== 'F12') {
+            e.preventDefault();
+          }
+        }
 
       if (code === 'Escape') {
         if (this.gunsmithModalOpen) {
@@ -1267,11 +1353,19 @@ class DeadshiftApp {
       const wasDown = this.pressedInputs.has(code);
       this.pressedInputs.add(code);
       this.handleActionInputDown(code, wasDown || e.repeat);
-    });
+    },
+      true
+    );
 
     window.addEventListener('keyup', (e) => {
       const code = e.code;
-      if (this.session !== 'menu' && (code === 'AltLeft' || code === 'AltRight')) {
+      if (
+        this.session !== 'menu' &&
+        (code === 'ControlLeft' ||
+          code === 'ControlRight' ||
+          code === 'AltLeft' ||
+          code === 'AltRight')
+      ) {
         e.preventDefault();
       }
       if (this.matchesAction(code, 'scoreboard')) {
@@ -1332,6 +1426,9 @@ class DeadshiftApp {
   }
 
   private requestPointerLock(): void {
+    if (document.fullscreenElement && this.session !== 'menu') {
+      this.lockGameKeyboardShortcuts();
+    }
     try {
       const maybePromise = this.renderer.renderer.domElement.requestPointerLock?.() as
         | Promise<void>
@@ -1349,6 +1446,72 @@ class DeadshiftApp {
   private exitPointerLock(): void {
     try {
       if (document.pointerLockElement) document.exitPointerLock?.();
+    } catch {
+      // Ignore
+    }
+  }
+
+  private lockGameKeyboardShortcuts(): void {
+    try {
+      const kb = (
+        navigator as unknown as {
+          keyboard?: { lock?: (codes?: string[]) => Promise<void> };
+        }
+      ).keyboard;
+      kb?.lock?.([
+        'ControlLeft',
+        'ControlRight',
+        'AltLeft',
+        'AltRight',
+        'KeyW',
+        'KeyA',
+        'KeyS',
+        'KeyD',
+        'KeyR',
+        'KeyE',
+        'KeyQ',
+        'KeyF',
+        'KeyB',
+        'KeyY',
+        'KeyC',
+        'Tab',
+        'Space',
+        'Digit1',
+        'Digit2',
+        'Digit3',
+        'Digit4',
+        'Digit5',
+      ])?.catch(() => {
+        // Keyboard Lock API not available or denied outside fullscreen
+      });
+    } catch {
+      // Ignore
+    }
+  }
+
+  private unlockGameKeyboardShortcuts(): void {
+    try {
+      const kb = (
+        navigator as unknown as {
+          keyboard?: { unlock?: () => void };
+        }
+      ).keyboard;
+      kb?.unlock?.();
+    } catch {
+      // Ignore
+    }
+  }
+
+  private toggleFullscreenWithKeyboardLock(): void {
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      } else {
+        document.documentElement
+          .requestFullscreen?.()
+          .then(() => this.lockGameKeyboardShortcuts())
+          .catch(() => {});
+      }
     } catch {
       // Ignore
     }
@@ -1495,6 +1658,7 @@ class DeadshiftApp {
   private returnToMainMenu(): void {
     this.cancelRebinding();
     this.exitPointerLock();
+    this.unlockGameKeyboardShortcuts();
     this.gameplayFocused = false;
     this.pressedInputs.clear();
     this.crouchToggled = false;

@@ -30,8 +30,10 @@ export interface LocalProfile {
   masterVolume: number;
   crosshair: CrosshairSettings;
   keybinds: KeybindMap;
+  keybindSchemaVersion?: number;
   toggleCrouch: boolean;
   toggleAds: boolean;
+  customServerUrl: string;
   stats: {
     matchesPlayed: number;
     matchesWon: number;
@@ -43,6 +45,7 @@ export interface LocalProfile {
 }
 
 const STORAGE_KEY = 'deadshift_profile_v1';
+const CURRENT_KEYBIND_SCHEMA_VERSION = 2;
 
 function randomToken(): string {
   return (
@@ -71,8 +74,10 @@ export function loadProfile(): LocalProfile {
       dynamic: true,
     },
     keybinds: { ...DEFAULT_KEYBINDS },
+    keybindSchemaVersion: CURRENT_KEYBIND_SCHEMA_VERSION,
     toggleCrouch: false,
     toggleAds: false,
+    customServerUrl: '',
     stats: {
       matchesPlayed: 0,
       matchesWon: 0,
@@ -96,7 +101,21 @@ export function loadProfile(): LocalProfile {
       parsed.graphicsQuality === 'ultra'
         ? parsed.graphicsQuality
         : 'ultra';
-    return {
+    const sanitizedKeybinds = sanitizeKeybinds(parsed.keybinds);
+    const storedSchemaVersion =
+      typeof parsed.keybindSchemaVersion === 'number' ? parsed.keybindSchemaVersion : 1;
+    let migrated = false;
+    // One-time browser-safety migration: move old default L-Strg crouch to KeyC so Strg+W cannot close the tab
+    if (
+      storedSchemaVersion < CURRENT_KEYBIND_SCHEMA_VERSION &&
+      sanitizedKeybinds.crouch === 'ControlLeft' &&
+      !Object.values(sanitizedKeybinds).includes('KeyC')
+    ) {
+      sanitizedKeybinds.crouch = 'KeyC';
+      migrated = true;
+    }
+
+    const loaded: LocalProfile = {
       name:
         typeof parsed.name === 'string' && parsed.name.trim()
           ? parsed.name.trim().slice(0, 16)
@@ -121,11 +140,20 @@ export function loadProfile(): LocalProfile {
           ? parsed.masterVolume
           : fallback.masterVolume,
       crosshair: { ...fallback.crosshair, ...(parsed.crosshair ?? {}) },
-      keybinds: sanitizeKeybinds(parsed.keybinds),
+      keybinds: sanitizedKeybinds,
+      keybindSchemaVersion: CURRENT_KEYBIND_SCHEMA_VERSION,
       toggleCrouch: Boolean(parsed.toggleCrouch),
       toggleAds: Boolean(parsed.toggleAds),
+      customServerUrl:
+        typeof parsed.customServerUrl === 'string'
+          ? parsed.customServerUrl.trim().replace(/\/+$/, '')
+          : '',
       stats: { ...fallback.stats, ...(parsed.stats ?? {}) },
     };
+    if (migrated || storedSchemaVersion < CURRENT_KEYBIND_SCHEMA_VERSION) {
+      saveProfile(loaded);
+    }
+    return loaded;
   } catch {
     return fallback;
   }

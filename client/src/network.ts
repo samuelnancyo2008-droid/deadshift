@@ -30,8 +30,28 @@ export class MultiplayerClient {
     this.cb = cb;
   }
 
-  public connect(sessionToken: string, name: string): Promise<void> {
+  public connect(
+    sessionToken: string,
+    name: string,
+    serverUrlOverride?: string
+  ): Promise<void> {
     return new Promise((resolve, reject) => {
+      const override = serverUrlOverride?.trim().replace(/\/+$/, '') || '';
+      const configuredUrl =
+        (
+          import.meta as unknown as { env?: Record<string, string | undefined> }
+        ).env?.VITE_SERVER_URL?.trim().replace(/\/+$/, '') || '';
+      const isStaticHost = window.location.hostname.endsWith('github.io');
+      const url = override || configuredUrl || (isStaticHost ? '' : window.location.origin);
+
+      if (!url) {
+        this.cb.onError(
+          'Für Online-Matches auf GitHub Pages bitte oben deine Multiplayer-Server-URL (Render / Cloudflare) eintragen — Solo & Testbahn laufen sofort ohne Server!'
+        );
+        reject(new Error('Missing multiplayer server URL on static host'));
+        return;
+      }
+
       if (this.socket?.connected) {
         resolve();
         return;
@@ -40,10 +60,6 @@ export class MultiplayerClient {
         this.socket.disconnect();
       }
 
-      const configuredUrl = (
-        import.meta as unknown as { env?: Record<string, string | undefined> }
-      ).env?.VITE_SERVER_URL?.trim();
-      const url = configuredUrl || window.location.origin;
       this.socket = io(url, {
         transports: ['websocket', 'polling'],
         auth: { sessionToken, name },

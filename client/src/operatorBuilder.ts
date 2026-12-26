@@ -412,14 +412,15 @@ export function syncOperatorWeapon(
   assets?: DeadshiftAssetLoader,
   hideLaserBeam = false
 ): void {
+  const ver = assets?.version ?? 0;
   const key =
     slot === 1
-      ? `1:${loadout.primary}:${JSON.stringify(loadout.primaryAttachments)}:${assets?.boltRifle ? 1 : 0}`
+      ? `1:${loadout.primary}:${JSON.stringify(loadout.primaryAttachments)}:${ver}`
       : slot === 2
-        ? `2:${loadout.secondary}:${JSON.stringify(loadout.secondaryAttachments)}:${assets?.servicePistol ? 1 : 0}`
+        ? `2:${loadout.secondary}:${JSON.stringify(loadout.secondaryAttachments)}:${ver}`
         : slot === 3
-          ? '3:knife'
-          : `${slot}:${loadout.grenades[slot === 4 ? 0 : 1]}`;
+          ? `3:knife:${ver}`
+          : `${slot}:${loadout.grenades[slot === 4 ? 0 : 1]}:${ver}`;
 
   if (key !== rig.weaponKey) {
     rig.weaponKey = key;

@@ -128,18 +128,22 @@ export function createWerk04Map(): MapDefinition {
   // ---------------------------------------------------------------------------
   // South Upper Gallery & Balcony (connects West Stair top Z=8 across to East Catwalk)
   boxes.push(box('f1_south', -22, 4.0, 8.0, 14, 4.4, 13.0, 'concrete', CONCRETE_SLAB, 'floor'));
-  // Site A Main Concrete Gallery (West-Center 1st Floor, meets West Stair 1B at X=-14.3 & North Stair at Z=-8.5)
-  boxes.push(box('f1_site_a', -14.3, 4.0, -8.5, -5.5, 4.4, 8.0, 'concrete', CONCRETE_SLAB, 'floor'));
+  // Site A Main Concrete Gallery (clean stairwell cutout X=-13.85 alongside West Stair 1B so head never clips ceiling!)
+  boxes.push(box('f1_site_a', -13.85, 4.0, -8.5, -5.5, 4.4, 8.0, 'concrete', CONCRETE_SLAB, 'floor'));
   // Site A West-North Back Deck (behind West Stair & beside North Stair)
   boxes.push(box('f1_nw_deck', -22, 4.0, -17.0, -12.5, 4.4, -3.5, 'concrete', CONCRETE_SLAB, 'floor'));
-  // Upper Central & East Bridge (receives Central Atrium Stair at Z=-4.0, links Site A to East Catwalk)
-  boxes.push(box('f1_mid_bridge', -8.0, 4.0, -11.0, 14.0, 4.4, -4.0, 'concrete', CONCRETE_SLAB, 'floor'));
+  // Upper Central & East Bridge (receives Central Atrium Stair at Z=-4.0, clean clearance X=-7.8 beside North Stair!)
+  boxes.push(box('f1_mid_bridge', -7.8, 4.0, -11.0, 14.0, 4.4, -4.0, 'concrete', CONCRETE_SLAB, 'floor'));
   // East Interior Catwalk (links f1_mid_bridge Z=-4 to f1_south Z=+8)
   boxes.push(box('f1_east_catwalk', 5.5, 4.0, -4.0, 14.0, 4.4, 8.0, 'concrete', CONCRETE_SLAB, 'floor'));
   // Exterior Steel Landing at top of East Steel Stairs
   boxes.push(box('f1_ext_steel', 14.0, 4.15, -10.5, 19.2, 4.4, -4.0, 'steel_stairs', '#4c5864', 'floor'));
 
   // Safety Parapets / Waist-High Railings on 1st Floor edges (crouch behind, lean/peek over!)
+  // West Stairwell Gallery Guardrail (prevents falling from Site A into West Stairwell while keeping full headroom on stair!)
+  boxes.push(box('rail_west_stair_a', -13.85, 4.4, -3.5, -13.55, 5.45, 7.5, 'concrete', CONCRETE_PILLAR, 'railing'));
+  // North Stairwell East Cheek Wall (keeps climbers cleanly inside North Stairwell without drifting under f1_mid_bridge!)
+  boxes.push(box('wall_north_stair_e', -8.25, 0.0, -16.8, -7.95, 4.0, -11.0, 'concrete', CONCRETE_WALL, 'wall'));
   // Atrium West Parapet (on Site A edge, open gap at Z: 2.5..5.5 for drop/vault)
   boxes.push(box('rail_a_east1', -5.8, 4.4, -4.0, -5.5, 5.45, 2.5, 'concrete', CONCRETE_PILLAR, 'railing'));
   // Atrium East Parapet (overlooking Atrium from East Catwalk)
@@ -267,7 +271,7 @@ export function createWerk04Map(): MapDefinition {
   // Site A Wallbang Cover (Crates + Drywall Office Partition)
   boxes.push(box('cov_a_crate1', -12.6, 4.4, -1.2, -11.0, 5.95, 0.4, 'wood', WOOD_CRATE, 'crate', 0.62));
   boxes.push(box('cov_a_crate2', -8.8, 4.4, -6.4, -7.2, 5.85, -4.8, 'wood', WOOD_CRATE, 'crate', 0.62));
-  boxes.push(box('cov_a_drywall', -14.0, 4.4, 3.6, -10.2, 7.0, 3.85, 'drywall', DRYWALL_PANEL, 'drywall', 0.72));
+  boxes.push(box('cov_a_drywall', -13.45, 4.4, 3.6, -10.2, 7.0, 3.85, 'drywall', DRYWALL_PANEL, 'drywall', 0.72));
   // 1st Floor East Catwalk Cover
   boxes.push(box('cov_cat_metal', 8.5, 4.4, 1.0, 10.6, 5.8, 1.25, 'metal', METAL_PLATE, 'metal_plate', 0.5));
   boxes.push(box('cov_cat_crate', 1.5, 4.4, -9.8, 3.2, 5.85, -8.2, 'wood', WOOD_CRATE, 'crate', 0.62));

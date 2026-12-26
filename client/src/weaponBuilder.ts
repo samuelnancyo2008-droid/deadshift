@@ -55,11 +55,11 @@ export function buildDetailedWeapon(params: {
   const root = new THREE.Group();
 
   if (slot === 3) {
-    return buildTacticalKnife(root, mats, includeHands, team);
+    return buildTacticalKnife(root, mats, includeHands, team, assets);
   }
   if (slot === 4 || slot === 5) {
     const gType = loadout.grenades[slot === 4 ? 0 : 1];
-    return buildGrenadeModel(root, gType, mats, includeHands, team);
+    return buildGrenadeModel(root, gType, mats, includeHands, team, assets);
   }
 
   const weaponId: WeaponId = slot === 1 ? loadout.primary : loadout.secondary;
@@ -77,6 +77,11 @@ export function buildDetailedWeapon(params: {
   let animatedPart: THREE.Object3D | null = null;
   let animatedPartBaseZ = 0;
   let pistolSlideGroup: THREE.Group | null = null;
+  let usingRealGlbWeapon = false;
+  let glbIronSightY: number | null = null;
+  let opticMountZ: number | null = null;
+  let sideMountPos: THREE.Vector3 | null = null;
+  let supportHandYOverride: number | null = null;
   let barrelEndZ = -0.5;
   let barrelY = 0.024;
   let topRailY = 0.056;
@@ -86,137 +91,174 @@ export function buildDetailedWeapon(params: {
   let gripZ = 0.14;
   let ejectPort = new THREE.Vector3(0.036, 0.028, -0.02);
 
+  /** Mounts a grip-origin (-Z muzzle) 2K PBR weapon GLB cleanly with iron-sight replacement & bolt/pump/cylinder animation */
+  const mountNormalizedWeaponGlb = (
+    sourceScene: THREE.Group,
+    opts: {
+      replacesOnOptic?: string[];
+      animatedNodeName?: string;
+      isRotatingCylinder?: boolean;
+      magazineNodeName?: string;
+      frontTritium?: [number, number, number];
+      rearTritium?: [number, number, number];
+    }
+  ) => {
+    usingRealGlbWeapon = true;
+    const glbClone = sourceScene.clone(true);
+    let animNode: THREE.Object3D | null = null;
+    let magNode: THREE.Object3D | null = null;
+
+    glbClone.traverse((ch) => {
+      const n = ch.name || '';
+      if (att.optic !== 'iron' && opts.replacesOnOptic?.includes(n)) {
+        ch.visible = false;
+      }
+      if (opts.animatedNodeName && n === opts.animatedNodeName) {
+        animNode = ch;
+      }
+      if (opts.magazineNodeName && n === opts.magazineNodeName) {
+        magNode = ch;
+      }
+    });
+
+    if (magNode && att.magazine === 'extended') {
+      const mObj = magNode as THREE.Object3D;
+      mObj.scale.y = 1.22;
+      mObj.position.y -= 0.012;
+    }
+
+    root.add(glbClone);
+
+    if (animNode) {
+      const target = animNode as THREE.Object3D;
+      if (opts.isRotatingCylinder) {
+        // Wrap revolver cylinder in a centered pivot so rotation.z spins around true cylinder axis!
+        const bbox = new THREE.Box3().setFromObject(target);
+        const center = bbox.getCenter(new THREE.Vector3());
+        const parent = target.parent ?? glbClone;
+        const pivot = new THREE.Group();
+        pivot.position.copy(center);
+        parent.add(pivot);
+        target.position.sub(center);
+        pivot.add(target);
+        animatedPart = pivot;
+        animatedPartBaseZ = pivot.position.z;
+      } else {
+        animatedPart = target;
+        animatedPartBaseZ = target.position.z;
+      }
+    }
+
+    // Subtle low-light green tritium micro-dots on authentic sculpted iron sights when using iron optic
+    if (att.optic === 'iron' && opts.frontTritium && opts.rearTritium) {
+      addBox(
+        root,
+        0.0026,
+        0.0026,
+        0.0028,
+        opts.frontTritium[0],
+        opts.frontTritium[1],
+        opts.frontTritium[2],
+        mats.opticGlowGreen
+      );
+      for (const sx of [-0.0065, 0.0065]) {
+        addBox(
+          root,
+          0.0022,
+          0.0022,
+          0.0026,
+          opts.rearTritium[0] + sx,
+          opts.rearTritium[1],
+          opts.rearTritium[2],
+          mats.opticGlowGreen
+        );
+      }
+    }
+  };
+
   // ===========================================================================
   // 1. REAL PHOTOGRAMMETRY GLTF + CAD BEVELED FIREARM ARCHITECTURES
   // ===========================================================================
   if (isRevolver) {
-    // R-357 MAGNUM — Sculpted contoured revolver frame, ventilated rib barrel, fluted 6-chamber cylinder
-    barrelEndZ = -0.27;
-    barrelY = 0.034;
-    topRailY = 0.059;
-    underRailY = -0.004;
-    underRailZ = -0.16;
-    gripZ = 0.072;
-    ejectPort = new THREE.Vector3(0.03, 0.024, -0.02);
+    if (assets?.revolver) {
+      // REAL 2K PBR HIGH-POLY REVOLVER GLB (revolver.glb — split rotating cylinder & worn steel!)
+      barrelEndZ = -0.254;
+      barrelY = 0.031;
+      topRailY = 0.041;
+      opticMountZ = -0.09;
+      glbIronSightY = 0.0476;
+      underRailY = 0.008;
+      underRailZ = -0.135;
+      sideMountPos = new THREE.Vector3(0.0105, 0.031, -0.135);
+      gripZ = 0.006;
+      supportHandYOverride = -0.042;
+      ejectPort = new THREE.Vector3(0.022, 0.026, -0.04);
 
-    // Sculpted beveled revolver main frame + trigger guard opening
-    addBeveledExtrude(
-      root,
-      [
-        [-0.085, 0.052],
-        [0.048, 0.052],
-        [0.072, 0.03],
-        [0.064, -0.012],
-        [0.022, -0.018],
-        [-0.085, -0.014],
-      ],
-      0.024,
-      0.0045,
-      mats.anodizedSlate
-    );
-    // Ergonomic sculpted rubber grip with finger grooves
-    addErgonomicGrip(root, 0.068, -0.008, 0.03, 0.115, 0.28, mats.rubberMatte);
-    addCurvedTriggerGuard(root, 0.006, -0.022, mats.parkerizedSteel);
+      mountNormalizedWeaponGlb(assets.revolver, {
+        animatedNodeName: 'cylinder',
+        isRotatingCylinder: true,
+        frontTritium: [0.0014, 0.047, -0.242],
+        rearTritium: [0.0014, 0.0465, 0.003],
+      });
+    } else {
+      // R-357 MAGNUM — Procedural fallback while GLB streams in
+      barrelEndZ = -0.27;
+      barrelY = 0.034;
+      topRailY = 0.059;
+      underRailY = -0.004;
+      underRailZ = -0.16;
+      gripZ = 0.072;
+      ejectPort = new THREE.Vector3(0.03, 0.024, -0.02);
 
-    // Fluted 6-chamber rotating cylinder (Lathe + 6 brass cartridge rims)
-    const cylGroup = new THREE.Group();
-    cylGroup.position.set(0, 0.021, -0.022);
-    addLatheZ(
-      cylGroup,
-      [
-        [0.023, -0.033],
-        [0.027, -0.029],
-        [0.027, 0.029],
-        [0.023, 0.033],
-      ],
-      0,
-      0,
-      mats.gunmetal,
-      24
-    );
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      // Flute grooves along cylinder exterior
-      const flute = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0052, 0.0052, 0.046, 8),
-        mats.parkerizedSteel
+      addBeveledExtrude(
+        root,
+        [
+          [-0.085, 0.052],
+          [0.048, 0.052],
+          [0.072, 0.03],
+          [0.064, -0.012],
+          [0.022, -0.018],
+          [-0.085, -0.014],
+        ],
+        0.024,
+        0.0045,
+        mats.anodizedSlate
       );
-      flute.rotation.x = Math.PI / 2;
-      flute.position.set(Math.cos(a + Math.PI / 6) * 0.0255, Math.sin(a + Math.PI / 6) * 0.0255, 0);
-      cylGroup.add(flute);
-      // Exposed brass cartridge rims
-      const rim = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0058, 0.0058, 0.008, 10),
-        mats.brass
+      addErgonomicGrip(root, 0.068, -0.008, 0.03, 0.115, 0.28, mats.rubberMatte);
+      addCurvedTriggerGuard(root, 0.006, -0.022, mats.parkerizedSteel);
+
+      const cylGroup = new THREE.Group();
+      cylGroup.position.set(0, 0.021, -0.022);
+      addLatheZ(
+        cylGroup,
+        [
+          [0.023, -0.033],
+          [0.027, -0.029],
+          [0.027, 0.029],
+          [0.023, 0.033],
+        ],
+        0,
+        0,
+        mats.gunmetal,
+        24
       );
-      rim.rotation.x = Math.PI / 2;
-      rim.position.set(Math.cos(a) * 0.0145, Math.sin(a) * 0.0145, 0.033);
-      cylGroup.add(rim);
+      root.add(cylGroup);
+      animatedPart = cylGroup;
+      animatedPartBaseZ = -0.022;
+      addLatheZ(
+        root,
+        [
+          [0.011, -0.272],
+          [0.0135, -0.264],
+          [0.0135, -0.082],
+          [0.0155, -0.075],
+        ],
+        0,
+        barrelY,
+        mats.anodizedSlate,
+        20
+      );
     }
-    root.add(cylGroup);
-    animatedPart = cylGroup;
-    animatedPartBaseZ = -0.022;
-
-    // Stepped heavy Python barrel + ventilated top rib + full underlug shroud
-    addLatheZ(
-      root,
-      [
-        [0.011, -0.272],
-        [0.0135, -0.264],
-        [0.0135, -0.082],
-        [0.0155, -0.075],
-      ],
-      0,
-      barrelY,
-      mats.anodizedSlate,
-      20
-    );
-    addBeveledExtrude(
-      root,
-      [
-        [-0.265, 0.056],
-        [-0.08, 0.056],
-        [-0.08, 0.002],
-        [-0.255, 0.005],
-      ],
-      0.017,
-      0.003,
-      mats.gunmetal,
-      0,
-      [
-        [
-          [-0.235, 0.049],
-          [-0.205, 0.049],
-          [-0.205, 0.043],
-          [-0.235, 0.043],
-        ],
-        [
-          [-0.185, 0.049],
-          [-0.155, 0.049],
-          [-0.155, 0.043],
-          [-0.185, 0.043],
-        ],
-        [
-          [-0.135, 0.049],
-          [-0.105, 0.049],
-          [-0.105, 0.043],
-          [-0.135, 0.043],
-        ],
-      ]
-    );
-    // Curved steel hammer spur
-    addBeveledExtrude(
-      root,
-      [
-        [0.046, 0.042],
-        [0.068, 0.058],
-        [0.076, 0.051],
-        [0.056, 0.028],
-      ],
-      0.008,
-      0.002,
-      mats.brushedSteel
-    );
   } else if (isPistol) {
     // P-900 TACTICAL — Real Poly Haven CC0 4K-sourced Photogrammetry Service Pistol glTF (+ CAD fallback)!
     barrelEndZ = -0.172;
@@ -320,134 +362,89 @@ export function buildDetailedWeapon(params: {
       );
     }
   } else if (isShotgun) {
-    // M870 BREACHER — Contoured beveled shotgun receiver, stepped twin barrel + mag tube, ribbed pump & 12ga side-saddle
-    barrelEndZ = -0.7;
-    barrelY = 0.03;
-    topRailY = 0.057;
-    underRailY = -0.034;
-    underRailZ = -0.3;
-    gripZ = 0.16;
-    ejectPort = new THREE.Vector3(0.032, 0.024, -0.02);
+    if (assets?.pumpShotgun) {
+      // REAL 2K PBR HIGH-POLY REMINGTON 870 PUMP-SHOTGUN GLB (pump_shotgun.glb — walnut stock & animated pump!)
+      barrelEndZ = -0.648;
+      barrelY = 0.057;
+      topRailY = 0.07;
+      opticMountZ = -0.08;
+      glbIronSightY = 0.088;
+      underRailY = 0.012;
+      underRailZ = -0.34;
+      sideMountPos = new THREE.Vector3(0.023, 0.025, -0.37);
+      gripZ = 0.024;
+      supportHandYOverride = 0.012;
+      ejectPort = new THREE.Vector3(0.024, 0.055, -0.08);
 
-    // Sculpted beveled M870 receiver (rounded rear slope into buttstock!)
-    addBeveledExtrude(
-      root,
-      [
-        [-0.145, 0.052],
-        [0.088, 0.052],
-        [0.128, 0.028],
-        [0.115, -0.022],
-        [-0.145, -0.022],
-      ],
-      0.042,
-      0.0065,
-      mats.parkerizedSteel
-    );
-    // Steel breech bolt inside recessed ejection port
-    addBeveledExtrude(
-      root,
-      [
-        [-0.065, 0.034],
-        [0.015, 0.034],
-        [0.015, 0.012],
-        [-0.065, 0.012],
-      ],
-      0.006,
-      0.0015,
-      mats.brushedSteel,
-      0.025
-    );
-    // Side-saddle spare 12-gauge red shells with brass heads
-    addBeveledExtrude(
-      root,
-      [
-        [-0.095, 0.028],
-        [0.052, 0.028],
-        [0.052, -0.006],
-        [-0.095, -0.006],
-      ],
-      0.008,
-      0.002,
-      mats.polymerStippled,
-      -0.029
-    );
-    for (let i = 0; i < 4; i++) {
-      const sz = -0.068 + i * 0.033;
-      addCylY(root, 0.0085, 0.0085, 0.048, -0.036, 0.012, sz, mats.shellRed, 12);
-      addCylY(root, 0.0092, 0.0092, 0.013, -0.036, 0.037, sz, mats.brass, 12);
+      mountNormalizedWeaponGlb(assets.pumpShotgun, {
+        replacesOnOptic: ['rear_base', 'rear_ring', 'front_post', 'front_bead'],
+        animatedNodeName: 'shotgunpomp',
+        frontTritium: [0, 0.0875, -0.624],
+        rearTritium: [0, 0.0875, -0.012],
+      });
+      if (att.optic !== 'iron') {
+        addPicatinnyRail(root, 0, topRailY - 0.002, opticMountZ, 0.16, 0.021, mats.parkerizedSteel, true);
+      }
+    } else {
+      // M870 BREACHER — Procedural fallback while GLB streams in
+      barrelEndZ = -0.7;
+      barrelY = 0.03;
+      topRailY = 0.057;
+      underRailY = -0.034;
+      underRailZ = -0.3;
+      gripZ = 0.16;
+      ejectPort = new THREE.Vector3(0.032, 0.024, -0.02);
+
+      addBeveledExtrude(
+        root,
+        [
+          [-0.145, 0.052],
+          [0.088, 0.052],
+          [0.128, 0.028],
+          [0.115, -0.022],
+          [-0.145, -0.022],
+        ],
+        0.042,
+        0.0065,
+        mats.parkerizedSteel
+      );
+      addLatheZ(
+        root,
+        [
+          [0.012, -0.702],
+          [0.014, -0.695],
+          [0.014, -0.32],
+          [0.0165, -0.26],
+          [0.0175, -0.14],
+        ],
+        0,
+        barrelY,
+        mats.gunmetal,
+        22
+      );
+      const pump = new THREE.Group();
+      pump.position.set(0, -0.006, -0.32);
+      addLatheZ(
+        pump,
+        [
+          [0.019, -0.105],
+          [0.0285, -0.04],
+          [0.0285, 0.04],
+          [0.019, 0.105],
+        ],
+        0,
+        0,
+        mats.polymerStippled,
+        20
+      );
+      root.add(pump);
+      animatedPart = pump;
+      animatedPartBaseZ = -0.32;
+      addPicatinnyRail(root, 0, topRailY - 0.003, -0.025, 0.21, 0.022, mats.anodizedSlate, true);
+      addErgonomicGrip(root, gripZ, -0.012, 0.03, 0.115, 0.34, mats.polymerStippled);
+      addCurvedTriggerGuard(root, 0.072, -0.036, mats.parkerizedSteel);
+      addSkeletonStock(root, 0.26, 0.005, 0.24, mats, false);
     }
-
-    // Stepped Lathe Barrel + Under-barrel Magazine Tube + Heavy Barrel Clamp
-    addLatheZ(
-      root,
-      [
-        [0.012, -0.702],
-        [0.014, -0.695],
-        [0.014, -0.32],
-        [0.0165, -0.26],
-        [0.0175, -0.14],
-      ],
-      0,
-      barrelY,
-      mats.gunmetal,
-      22
-    );
-    addLatheZ(
-      root,
-      [
-        [0.012, -0.615],
-        [0.014, -0.605],
-        [0.014, -0.585],
-        [0.0128, -0.58],
-        [0.0128, -0.14],
-      ],
-      0,
-      -0.004,
-      mats.parkerizedSteel,
-      18
-    );
-    addBeveledExtrude(
-      root,
-      [
-        [-0.575, 0.044],
-        [-0.545, 0.044],
-        [-0.545, -0.018],
-        [-0.575, -0.018],
-      ],
-      0.03,
-      0.0035,
-      mats.anodizedSlate
-    );
-
-    // Sculpted Ergonomic Ribbed Pump Forend (Lathe contour!)
-    const pump = new THREE.Group();
-    pump.position.set(0, -0.006, -0.32);
-    addLatheZ(
-      pump,
-      [
-        [0.019, -0.105],
-        [0.026, -0.092],
-        [0.0285, -0.04],
-        [0.0285, 0.04],
-        [0.026, 0.092],
-        [0.019, 0.105],
-      ],
-      0,
-      0,
-      mats.polymerStippled,
-      20
-    );
-    for (let i = 0; i < 8; i++) {
-      addCylZ(pump, 0.0298, 0.0298, 0.007, 0, 0, -0.075 + i * 0.021, mats.rubberMatte, 18);
-    }
-    root.add(pump);
-    animatedPart = pump;
-    animatedPartBaseZ = -0.32;
-
-    addPicatinnyRail(root, 0, topRailY - 0.003, -0.025, 0.21, 0.022, mats.anodizedSlate, true);
-    addErgonomicGrip(root, gripZ, -0.012, 0.03, 0.115, 0.34, mats.polymerStippled);
-    addCurvedTriggerGuard(root, 0.072, -0.036, mats.parkerizedSteel);
-    addSkeletonStock(root, 0.26, 0.005, 0.24, mats, false);
   } else if (isSniper) {
     // AX-50 LONGSHOT — Photoscanned Poly Haven 7.62 Bolt-Action glTF OR Precision Monolithic CAD Chassis!
     barrelEndZ = -0.84;
@@ -600,6 +597,87 @@ export function buildDetailedWeapon(params: {
         ]
       );
       barrelEndZ -= 0.088;
+    }
+  } else if (isSmg && assets?.smg) {
+    // REAL 2K PBR HIGH-POLY MP5 SUBMACHINE GUN GLB (smg.glb — split bolt, magazine & worn steel!)
+    barrelEndZ = -0.387;
+    barrelY = 0.0345;
+    topRailY = 0.114;
+    opticMountZ = -0.078;
+    glbIronSightY = 0.138;
+    underRailY = 0.035;
+    underRailZ = -0.255;
+    sideMountPos = new THREE.Vector3(0.023, 0.049, -0.183);
+    gripZ = 0.005;
+    supportHandYOverride = 0.022;
+    ejectPort = new THREE.Vector3(0.026, 0.078, -0.085);
+
+    mountNormalizedWeaponGlb(assets.smg, {
+      replacesOnOptic: ['rear_base', 'rear_ring', 'front_tower', 'front_hood', 'front_post', 'front_bead'],
+      animatedNodeName: 'bolt',
+      magazineNodeName: 'magazine',
+      frontTritium: [0, 0.1375, -0.34],
+      rearTritium: [0, 0.1375, 0.011],
+    });
+    if (att.optic !== 'iron') {
+      addPicatinnyRail(root, 0, topRailY - 0.002, opticMountZ, 0.14, 0.021, mats.parkerizedSteel, true);
+    }
+    if (att.magazine === 'fast_mag') {
+      addBox(root, 0.031, 0.018, 0.042, 0, -0.095, -0.175, mats.accentAmber);
+    }
+  } else if (isDmr && assets?.battleRifle) {
+    // REAL 1.5K PBR HIGH-POLY HK G3 BATTLE RIFLE / DMR GLB (battle_rifle.glb — panel seams & edge wear!)
+    barrelEndZ = -0.672;
+    barrelY = 0.062;
+    topRailY = 0.095;
+    opticMountZ = -0.078;
+    glbIronSightY = 0.112;
+    underRailY = 0.035;
+    underRailZ = -0.406;
+    sideMountPos = new THREE.Vector3(0.024, 0.062, -0.365);
+    gripZ = 0.006;
+    supportHandYOverride = 0.022;
+    ejectPort = new THREE.Vector3(0.026, 0.072, -0.09);
+
+    mountNormalizedWeaponGlb(assets.battleRifle, {
+      replacesOnOptic: ['front_bead'],
+      magazineNodeName: 'magazine',
+      frontTritium: [0, 0.1115, -0.532],
+      rearTritium: [0, 0.1115, 0.011],
+    });
+    if (att.optic !== 'iron') {
+      addPicatinnyRail(root, 0, topRailY - 0.002, opticMountZ, 0.18, 0.022, mats.parkerizedSteel, true);
+    }
+    if (att.magazine === 'fast_mag') {
+      addBox(root, 0.032, 0.018, 0.078, 0, -0.095, -0.165, mats.accentAmber);
+    }
+  } else if (!isSmg && !isDmr && assets?.rifle) {
+    // REAL 2K PBR 20K-TRI HIGH-POLY AK-47 ASSAULT RIFLE GLB (rifle.glb — walnut furniture, worn steel & animated bolt!)
+    barrelEndZ = -0.573;
+    barrelY = 0.029;
+    topRailY = 0.058;
+    opticMountZ = -0.077;
+    glbIronSightY = 0.0825;
+    underRailY = 0.003;
+    underRailZ = -0.33;
+    sideMountPos = new THREE.Vector3(0.017, 0.029, -0.316);
+    gripZ = 0.006;
+    supportHandYOverride = -0.01;
+    ejectPort = new THREE.Vector3(0.028, 0.044, -0.085);
+
+    mountNormalizedWeaponGlb(assets.rifle, {
+      replacesOnOptic: ['rear_notch-1', 'rear_notch1'],
+      animatedNodeName: 'bolt',
+      magazineNodeName: 'magazine',
+      frontTritium: [0, 0.082, -0.548],
+      rearTritium: [0, 0.082, -0.172],
+    });
+    if (att.optic !== 'iron') {
+      // Tactical AK dovetail top optics rail mount
+      addPicatinnyRail(root, 0, topRailY - 0.002, opticMountZ, 0.17, 0.022, mats.parkerizedSteel, true);
+    }
+    if (att.magazine === 'fast_mag') {
+      addBox(root, 0.033, 0.02, 0.068, 0, -0.115, -0.19, mats.accentAmber);
     }
   } else {
     // =========================================================================
@@ -877,65 +955,64 @@ export function buildDetailedWeapon(params: {
   }
 
   // ===========================================================================
-  // 2. ATTACHMENT SLOT 1: MUZZLE (Lathe Suppressor / Slotted Brake / 3-Prong Flash Hider)
+  // 2. ATTACHMENT SLOT 1: MUZZLE (Real 2K PBR Suppressor / Compensator GLBs + CNC Fallbacks!)
   // ===========================================================================
   let muzzleTipZ = barrelEndZ;
   if (att.muzzle === 'suppressor') {
-    const sLen = isPistol ? 0.15 : isSniper ? 0.26 : 0.21;
-    const sRad = isPistol ? 0.0165 : isSniper ? 0.024 : 0.02;
-    // Turned multi-step CNC suppressor with knurled QD locking collar & recessed dark bore!
-    addLatheZ(
-      root,
-      [
-        [sRad * 0.45, barrelEndZ - sLen - 0.001],
-        [sRad * 0.85, barrelEndZ - sLen],
-        [sRad, barrelEndZ - sLen + 0.008],
-        [sRad, barrelEndZ - 0.032],
-        [sRad * 1.12, barrelEndZ - 0.028],
-        [sRad * 1.12, barrelEndZ - 0.01],
-        [sRad * 0.72, barrelEndZ],
-      ],
-      0,
-      barrelY,
-      mats.parkerizedSteel,
-      24
-    );
-    for (let i = 0; i < 3; i++) {
-      addCylZ(
+    if (assets?.suppressor) {
+      const sScale = isPistol ? 0.84 : isSniper ? 1.18 : 1.0;
+      const supMesh = assets.suppressor.clone(true);
+      supMesh.scale.setScalar(sScale);
+      supMesh.position.set(0, barrelY, barrelEndZ);
+      root.add(supMesh);
+      muzzleTipZ = barrelEndZ - 0.161 * sScale;
+    } else {
+      const sLen = isPistol ? 0.15 : isSniper ? 0.26 : 0.21;
+      const sRad = isPistol ? 0.0165 : isSniper ? 0.024 : 0.02;
+      addLatheZ(
         root,
-        sRad + 0.0014,
-        sRad + 0.0014,
-        0.013,
+        [
+          [sRad * 0.45, barrelEndZ - sLen - 0.001],
+          [sRad * 0.85, barrelEndZ - sLen],
+          [sRad, barrelEndZ - sLen + 0.008],
+          [sRad, barrelEndZ - 0.032],
+          [sRad * 1.12, barrelEndZ - 0.028],
+          [sRad * 1.12, barrelEndZ - 0.01],
+          [sRad * 0.72, barrelEndZ],
+        ],
         0,
         barrelY,
-        barrelEndZ - sLen * (0.25 + i * 0.26),
-        mats.rubberMatte,
-        22
+        mats.parkerizedSteel,
+        24
       );
+      muzzleTipZ = barrelEndZ - sLen;
     }
-    muzzleTipZ = barrelEndZ - sLen;
   } else if (att.muzzle === 'compensator') {
-    const cLen = isPistol ? 0.052 : 0.082;
-    addBeveledExtrude(
-      root,
-      [
-        [barrelEndZ - cLen, barrelY + 0.015],
-        [barrelEndZ, barrelY + 0.015],
-        [barrelEndZ, barrelY - 0.015],
-        [barrelEndZ - cLen, barrelY - 0.015],
-      ],
-      0.028,
-      0.0035,
-      mats.anodizedSlate,
-      0,
-      [
-        [[barrelEndZ - cLen * 0.82, barrelY + 0.007], [barrelEndZ - cLen * 0.56, barrelY + 0.007], [barrelEndZ - cLen * 0.56, barrelY - 0.007], [barrelEndZ - cLen * 0.82, barrelY - 0.007]],
-        [[barrelEndZ - cLen * 0.44, barrelY + 0.007], [barrelEndZ - cLen * 0.18, barrelY + 0.007], [barrelEndZ - cLen * 0.18, barrelY - 0.007], [barrelEndZ - cLen * 0.44, barrelY - 0.007]],
-      ]
-    );
-    muzzleTipZ = barrelEndZ - cLen;
-  } else if (!isPistol && !isRevolver && !isSniper && !isShotgun) {
-    // Stepped 3-prong tactical flash hider (Lathe)
+    if (assets?.compensator) {
+      const cScale = isPistol ? 0.78 : isSniper ? 1.15 : 1.0;
+      const compMesh = assets.compensator.clone(true);
+      compMesh.scale.setScalar(cScale);
+      compMesh.position.set(0, barrelY, barrelEndZ);
+      root.add(compMesh);
+      muzzleTipZ = barrelEndZ - 0.062 * cScale;
+    } else {
+      const cLen = isPistol ? 0.052 : 0.082;
+      addBeveledExtrude(
+        root,
+        [
+          [barrelEndZ - cLen, barrelY + 0.015],
+          [barrelEndZ, barrelY + 0.015],
+          [barrelEndZ, barrelY - 0.015],
+          [barrelEndZ - cLen, barrelY - 0.015],
+        ],
+        0.028,
+        0.0035,
+        mats.anodizedSlate
+      );
+      muzzleTipZ = barrelEndZ - cLen;
+    }
+  } else if (!usingRealGlbWeapon && !isPistol && !isRevolver && !isSniper && !isShotgun) {
+    // Stepped 3-prong tactical flash hider (only on procedural fallback; GLB rifles already have sculpted flash hiders!)
     addLatheZ(
       root,
       [
@@ -954,7 +1031,7 @@ export function buildDetailedWeapon(params: {
   }
 
   // ===========================================================================
-  // 3. ATTACHMENT SLOT 2: OPTIC (Tritium Iron / Beveled EOTech Red Dot / Smooth Hollow Lathe Scope!)
+  // 3. ATTACHMENT SLOT 2: OPTIC (Authentic GLB Iron Sights / Open-Window EOTech Red Dot / Hollow Lathe Scope!)
   // ===========================================================================
   const opticHost: THREE.Object3D = pistolSlideGroup ?? root;
   const hostOffY = pistolSlideGroup ? pistolSlideGroup.position.y : 0;
@@ -962,7 +1039,10 @@ export function buildDetailedWeapon(params: {
 
   let opticCenterY = topRailY + 0.024;
   if (att.optic === 'iron') {
-    if (isPistol && assets?.servicePistol) {
+    if (usingRealGlbWeapon && glbIronSightY !== null) {
+      // Uses the GLB firearm's authentic sculpted steel rear notch & front post!
+      opticCenterY = glbIronSightY;
+    } else if (isPistol && assets?.servicePistol) {
       // Enhance the real Poly Haven service pistol's sculpted steel iron sights with flush glowing tritium dots!
       const baseSightY = topRailY - hostOffY;
       addBox(opticHost, 0.003, 0.003, 0.003, 0, baseSightY + 0.004, -0.16 - hostOffZ, mats.opticGlowGreen);
@@ -1008,8 +1088,8 @@ export function buildDetailedWeapon(params: {
       opticCenterY = topRailY + 0.02;
     }
   } else if (att.optic === 'red_dot') {
-    // CNC Machined EOTech EXPS3 Holographic Sight (beveled battery compartment + swept aluminum hood + 100% clear window!)
-    const oz = (isPistol ? -0.015 : isRevolver ? -0.01 : 0.01) - hostOffZ;
+    // CNC Machined EOTech EXPS3 Holographic Sight (100% open air center window!)
+    const oz = (opticMountZ ?? (isPistol ? -0.015 : isRevolver ? -0.01 : 0.01)) - hostOffZ;
     const baseY = topRailY - hostOffY;
     // Lower QD Picatinny mount & forward battery housing
     addBeveledExtrude(
@@ -1080,7 +1160,7 @@ export function buildDetailedWeapon(params: {
   } else {
     // True Smooth Parabolic Hollow LPVO / Precision Sniper Scope (24-segment Lathe outer + matte inner bore!)
     const sLen = isSniper ? 0.34 : isPistol ? 0.14 : 0.22;
-    const oz = (isSniper ? -0.03 : isPistol ? -0.02 : -0.01) - hostOffZ;
+    const oz = (opticMountZ ?? (isSniper ? -0.03 : isPistol ? -0.02 : -0.01)) - hostOffZ;
     const cy = topRailY - hostOffY + 0.044;
     const innerBoreR = isPistol ? 0.0145 : 0.0175;
 
@@ -1181,95 +1261,127 @@ export function buildDetailedWeapon(params: {
   }
 
   // ===========================================================================
-  // 4. ATTACHMENT SLOT 3: UNDERBARREL (Contoured Vertical / BCM Angled Grip / PEQ-15 Laser)
+  // 4. ATTACHMENT SLOT 3: UNDERBARREL (Real 2K PBR Vertical Grip / Angled Grip / PEQ-15 Laser GLBs!)
   // ===========================================================================
   let laserBeam: THREE.Mesh | null = null;
   let laserOrigin: THREE.Vector3 | null = null;
 
   if (att.underbarrel === 'vertical_grip' && !isPistol && !isRevolver) {
-    addBeveledExtrude(
-      root,
-      [
-        [underRailZ - 0.022, underRailY + 0.008],
-        [underRailZ + 0.022, underRailY + 0.008],
-        [underRailZ + 0.018, underRailY - 0.012],
-        [underRailZ - 0.018, underRailY - 0.012],
-      ],
-      0.026,
-      0.0025,
-      mats.parkerizedSteel
-    );
-    // Turned contoured ergonomic vertical foregrip
-    const vgrip = new THREE.Mesh(
-      new THREE.LatheGeometry(
+    if (assets?.verticalGrip) {
+      const vg = assets.verticalGrip.clone(true);
+      vg.position.set(0, underRailY, underRailZ);
+      root.add(vg);
+    } else {
+      addBeveledExtrude(
+        root,
         [
-          new THREE.Vector2(0.013, 0),
-          new THREE.Vector2(0.017, 0.01),
-          new THREE.Vector2(0.0145, 0.045),
-          new THREE.Vector2(0.016, 0.09),
-          new THREE.Vector2(0.014, 0.112),
+          [underRailZ - 0.022, underRailY + 0.008],
+          [underRailZ + 0.022, underRailY + 0.008],
+          [underRailZ + 0.018, underRailY - 0.012],
+          [underRailZ - 0.018, underRailY - 0.012],
         ],
-        18
-      ),
-      mats.polymerStippled
-    );
-    vgrip.position.set(0, underRailY - 0.118, underRailZ);
-    vgrip.castShadow = true;
-    root.add(vgrip);
+        0.026,
+        0.0025,
+        mats.parkerizedSteel
+      );
+      const vgrip = new THREE.Mesh(
+        new THREE.LatheGeometry(
+          [
+            new THREE.Vector2(0.013, 0),
+            new THREE.Vector2(0.017, 0.01),
+            new THREE.Vector2(0.0145, 0.045),
+            new THREE.Vector2(0.016, 0.09),
+            new THREE.Vector2(0.014, 0.112),
+          ],
+          18
+        ),
+        mats.polymerStippled
+      );
+      vgrip.position.set(0, underRailY - 0.118, underRailZ);
+      vgrip.castShadow = true;
+      root.add(vgrip);
+    }
   } else if (att.underbarrel === 'angled_grip' && !isPistol && !isRevolver) {
-    // Sleek sculpted Magpul AFG-2 Angled Foregrip with cutout slot!
-    addBeveledExtrude(
-      root,
-      [
-        [underRailZ - 0.068, underRailY + 0.006],
-        [underRailZ + 0.065, underRailY + 0.006],
-        [underRailZ + 0.056, underRailY - 0.024],
-        [underRailZ - 0.015, underRailY - 0.046],
-        [underRailZ - 0.058, underRailY - 0.046],
-        [underRailZ - 0.068, underRailY - 0.016],
-      ],
-      0.028,
-      0.004,
-      mats.polymerStippled
-    );
+    if (assets?.angledGrip) {
+      const ag = assets.angledGrip.clone(true);
+      ag.position.set(0, underRailY, underRailZ);
+      root.add(ag);
+    } else {
+      addBeveledExtrude(
+        root,
+        [
+          [underRailZ - 0.068, underRailY + 0.006],
+          [underRailZ + 0.065, underRailY + 0.006],
+          [underRailZ + 0.056, underRailY - 0.024],
+          [underRailZ - 0.015, underRailY - 0.046],
+          [underRailZ - 0.058, underRailY - 0.046],
+          [underRailZ - 0.068, underRailY - 0.016],
+        ],
+        0.028,
+        0.004,
+        mats.polymerStippled
+      );
+    }
   } else if (att.underbarrel === 'laser' && stats.laserVisible) {
-    const lx = isPistol || isRevolver ? 0 : 0.034;
-    const ly = isPistol || isRevolver ? underRailY - 0.012 : 0.012;
-    const lz = isPistol || isRevolver ? underRailZ : underRailZ - 0.04;
-    // Chamfered AN/PEQ-15 Tactical Laser Module in Cerakote FDE/Dark!
-    addBeveledExtrude(
-      root,
-      [
-        [lz - 0.044, ly + 0.012],
-        [lz + 0.044, ly + 0.012],
-        [lz + 0.044, ly - 0.011],
-        [lz - 0.044, ly - 0.011],
-      ],
-      0.024,
-      0.003,
-      mats.cerakoteFDE,
-      lx
-    );
-    addLatheZ(
-      root,
-      [
-        [0.0072, lz - 0.054],
-        [0.0072, lz - 0.042],
-      ],
-      lx,
-      ly + 0.002,
-      mats.gunmetal,
-      14
-    );
-    const lens = new THREE.Mesh(
-      new THREE.SphereGeometry(0.0042, 10, 10),
-      mats.opticGlowRed
-    );
-    lens.position.set(lx, ly + 0.002, lz - 0.054);
-    root.add(lens);
-    laserOrigin = new THREE.Vector3(lx, ly + 0.002, lz - 0.056);
+    const mountVec =
+      sideMountPos ??
+      new THREE.Vector3(
+        isPistol || isRevolver ? 0 : 0.028,
+        isPistol || isRevolver ? underRailY - 0.012 : 0.018,
+        isPistol || isRevolver ? underRailZ : underRailZ - 0.04
+      );
+    const lx = mountVec.x;
+    const ly = mountVec.y;
+    const lz = mountVec.z;
 
-    if (includeLaserBeam) {
+    if (assets?.laser) {
+      const las = assets.laser.clone(true);
+      las.position.set(lx, ly, lz);
+      if (isPistol || isRevolver) {
+        const sScale = 0.72;
+        las.scale.setScalar(sScale);
+        if (isPistol) {
+          las.rotation.z = -Math.PI / 2;
+        }
+        laserOrigin = new THREE.Vector3(
+          isPistol ? lx : lx + 0.018 * sScale,
+          isPistol ? ly - 0.018 * sScale : ly,
+          lz - 0.048 * sScale
+        );
+      } else {
+        laserOrigin = new THREE.Vector3(lx + 0.018, ly, lz - 0.048);
+      }
+      root.add(las);
+      const lens = new THREE.Mesh(
+        new THREE.SphereGeometry(0.0036, 10, 10),
+        mats.opticGlowRed
+      );
+      lens.position.copy(laserOrigin);
+      root.add(lens);
+    } else {
+      addBeveledExtrude(
+        root,
+        [
+          [lz - 0.044, ly + 0.012],
+          [lz + 0.044, ly + 0.012],
+          [lz + 0.044, ly - 0.011],
+          [lz - 0.044, ly - 0.011],
+        ],
+        0.024,
+        0.003,
+        mats.cerakoteFDE,
+        lx
+      );
+      const lens = new THREE.Mesh(
+        new THREE.SphereGeometry(0.0042, 10, 10),
+        mats.opticGlowRed
+      );
+      lens.position.set(lx, ly + 0.002, lz - 0.054);
+      root.add(lens);
+      laserOrigin = new THREE.Vector3(lx, ly + 0.002, lz - 0.056);
+    }
+
+    if (includeLaserBeam && laserOrigin) {
       // Unit 1.0m beam along +Z (0 -> +1) so Three.js Mesh.lookAt(hitPos) aims +Z straight onto the wall dot!
       const beamGeo = new THREE.CylinderGeometry(0.0018, 0.0018, 1.0, 6);
       beamGeo.rotateX(Math.PI / 2);
@@ -1291,9 +1403,10 @@ export function buildDetailedWeapon(params: {
   }
 
   // ===========================================================================
-  // 5. ATTACHMENT SLOT 4: CURVED BANANA / PMAG / EXTENDED / FAST-MAG
+  // 5. ATTACHMENT SLOT 4: PROCEDURAL MAGAZINE (ONLY WHEN NOT ALREADY BUILT INTO REAL GLB!)
   // ===========================================================================
   if (
+    !usingRealGlbWeapon &&
     !isShotgun &&
     !isRevolver &&
     !(isSniper && assets?.boltRifle) &&
@@ -1377,9 +1490,11 @@ export function buildDetailedWeapon(params: {
       supportY:
         att.underbarrel === 'vertical_grip' && !isPistol && !isRevolver
           ? underRailY - 0.068
-          : isPistol || isRevolver
-            ? -0.062
-            : underRailY - 0.014,
+          : supportHandYOverride !== null
+            ? supportHandYOverride
+            : isPistol || isRevolver
+              ? -0.062
+              : underRailY - 0.014,
     });
     root.add(handsGroup);
   }
@@ -1559,49 +1674,60 @@ function buildTacticalKnife(
   root: THREE.Group,
   mats: MaterialLibrary,
   includeHands: boolean,
-  team: 'attack' | 'defense'
+  team: 'attack' | 'defense',
+  assets?: DeadshiftAssetLoader
 ): BuiltWeaponModel {
-  // Sculpted Tanto Combat Knife (ExtrudeGeometry blade + bevels + ergonomic paracord handle)
-  addBeveledExtrude(
-    root,
-    [
-      [-0.255, 0.012],
-      [-0.21, 0.024],
-      [-0.03, 0.024],
-      [-0.03, -0.006],
-      [-0.2, -0.006],
-    ],
-    0.0045,
-    0.0018,
-    mats.brushedSteel
-  );
-  // Fuller groove + crossguard + contoured grip
-  addBox(root, 0.007, 0.006, 0.12, 0, 0.014, -0.11, mats.parkerizedSteel);
-  addBeveledExtrude(
-    root,
-    [
-      [-0.038, 0.034],
-      [-0.024, 0.034],
-      [-0.024, -0.024],
-      [-0.038, -0.024],
-    ],
-    0.02,
-    0.003,
-    mats.parkerizedSteel
-  );
-  addBeveledExtrude(
-    root,
-    [
-      [-0.024, 0.018],
-      [0.105, 0.022],
-      [0.115, 0.005],
-      [0.105, -0.014],
-      [-0.024, -0.016],
-    ],
-    0.022,
-    0.005,
-    mats.polymerStippled
-  );
+  if (assets?.combatKnife) {
+    // Real Sculpted High-Poly PBR Combat Knife GLB (clip-point blade, blood fuller, crossguard & ribbed grip!)
+    const knifeHolder = new THREE.Group();
+    const kClone = assets.combatKnife.clone(true);
+    knifeHolder.add(kClone);
+    knifeHolder.position.set(0.018, -0.032, -0.02);
+    knifeHolder.rotation.set(-0.68, 0.08, -0.14);
+    knifeHolder.scale.setScalar(1.06);
+    root.add(knifeHolder);
+  } else {
+    // Sculpted Tanto Combat Knife fallback
+    addBeveledExtrude(
+      root,
+      [
+        [-0.255, 0.012],
+        [-0.21, 0.024],
+        [-0.03, 0.024],
+        [-0.03, -0.006],
+        [-0.2, -0.006],
+      ],
+      0.0045,
+      0.0018,
+      mats.brushedSteel
+    );
+    addBox(root, 0.007, 0.006, 0.12, 0, 0.014, -0.11, mats.parkerizedSteel);
+    addBeveledExtrude(
+      root,
+      [
+        [-0.038, 0.034],
+        [-0.024, 0.034],
+        [-0.024, -0.024],
+        [-0.038, -0.024],
+      ],
+      0.02,
+      0.003,
+      mats.parkerizedSteel
+    );
+    addBeveledExtrude(
+      root,
+      [
+        [-0.024, 0.018],
+        [0.105, 0.022],
+        [0.115, 0.005],
+        [0.105, -0.014],
+        [-0.024, -0.016],
+      ],
+      0.022,
+      0.005,
+      mats.polymerStippled
+    );
+  }
 
   let handsGroup: THREE.Group | null = null;
   if (includeHands) {
@@ -1609,16 +1735,16 @@ function buildTacticalKnife(
       mats,
       team,
       isPistol: true,
-      gripZ: 0.04,
-      supportZ: -0.15,
-      supportY: -0.25,
+      gripZ: 0.015,
+      supportZ: -0.14,
+      supportY: -0.24,
     });
     root.add(handsGroup);
   }
 
   return {
     root,
-    muzzleTip: new THREE.Vector3(0, 0, -0.26),
+    muzzleTip: new THREE.Vector3(0, 0.04, -0.24),
     ejectPort: new THREE.Vector3(0, 0, 0),
     opticCenterY: 0.02,
     animatedPart: null,
@@ -1634,9 +1760,26 @@ function buildGrenadeModel(
   gType: GrenadeType,
   mats: MaterialLibrary,
   includeHands: boolean,
-  team: 'attack' | 'defense'
+  team: 'attack' | 'defense',
+  assets?: DeadshiftAssetLoader
 ): BuiltWeaponModel {
-  if (gType === 'he') {
+  const glbSource =
+    gType === 'smoke'
+      ? assets?.smokeGrenade
+      : gType === 'flash'
+        ? assets?.flashGrenade
+        : gType === 'he'
+          ? assets?.fragGrenade
+          : assets?.incendiaryGrenade;
+
+  if (glbSource) {
+    // Real Sculpted PBR Grenade GLB (modelled fuze, striker lever spoon, split pin & pull ring!)
+    const gClone = glbSource.clone(true);
+    gClone.scale.setScalar(1.22);
+    gClone.position.set(0.01, -0.012, -0.01);
+    gClone.rotation.y = -0.35;
+    root.add(gClone);
+  } else if (gType === 'he') {
     const body = new THREE.Mesh(
       new THREE.SphereGeometry(0.046, 20, 16),
       new THREE.MeshStandardMaterial({ color: 0x3b4a36, roughness: 0.62, metalness: 0.35 })
@@ -1714,14 +1857,14 @@ function buildGrenadeModel(
 
   let handsGroup: THREE.Group | null = null;
   if (includeHands) {
-    handsGroup = new THREE.Group();
-    const sleeveMat = team === 'attack' ? mats.corduraAttack : mats.corduraDefense;
-    const hand = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.04, 8, 12), mats.gloveLeather);
-    hand.position.set(0.016, -0.02, 0.024);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.26, 8, 12), sleeveMat);
-    arm.position.set(0.09, -0.14, 0.17);
-    arm.rotation.set(1.18, 0.1, -0.38);
-    handsGroup.add(hand, arm);
+    handsGroup = buildRealisticFirstPersonHands({
+      mats,
+      team,
+      isPistol: true,
+      gripZ: 0.01,
+      supportZ: -0.04,
+      supportY: -0.22,
+    });
     root.add(handsGroup);
   }
 

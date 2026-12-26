@@ -8,24 +8,55 @@ export interface LoadedSoldierAsset {
   animations: THREE.AnimationClip[];
 }
 
+/** Resolve public asset relative to Vite BASE_URL so both '/' and '/deadshift/' (GitHub Pages) work identically */
+export function resolveAssetUrl(relativePath: string): string {
+  const base =
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.BASE_URL ?? './';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  const cleanRel = relativePath.replace(/^\/+/, '');
+  return `${normalizedBase}${cleanRel}`;
+}
+
 /**
  * Central async asset loader & cache for DEADSHIFT high-detail 3D PBR assets:
- * - /models/Soldier.glb (Rigged Mixamo Spec-Ops soldier with Idle/Walk/Run skeletal clips)
- * - /env/warehouse_1k.hdr (Poly Haven CC0 photoscanned abandoned factory HDRI for realistic metal reflections)
- * - /models/service_pistol/service_pistol_1k.gltf (Poly Haven CC0 PBR pistol)
- * - /models/bolt_rifle/bolt_action_rifle_7_62_1k.gltf (Poly Haven CC0 PBR bolt-action rifle)
- * - /models/wooden_crate/wooden_crate_01_1k.gltf & /models/ammo_box/ammo_box_1k.gltf (Staging bay props)
+ * - Soldier.glb (Rigged Mixamo Spec-Ops soldier with Idle/Walk/Run skeletal clips)
+ * - warehouse_1k.hdr (Poly Haven CC0 photoscanned abandoned factory HDRI)
+ * - Complete 2K/1.5K PBR Firearm, Melee, Grenade & Tactical Attachment .glb/.gltf suite
  */
 export class DeadshiftAssetLoader {
   private readonly gltfLoader = new GLTFLoader();
   private readonly rgbeLoader = new RGBELoader();
 
   public soldier: LoadedSoldierAsset | null = null;
+  // Real 3D PBR Firearms & Melee
+  public rifle: THREE.Group | null = null;
+  public smg: THREE.Group | null = null;
+  public pumpShotgun: THREE.Group | null = null;
+  public battleRifle: THREE.Group | null = null;
+  public revolver: THREE.Group | null = null;
+  public combatKnife: THREE.Group | null = null;
   public servicePistol: THREE.Group | null = null;
   public boltRifle: THREE.Group | null = null;
+
+  // Real 3D PBR Grenades
+  public smokeGrenade: THREE.Group | null = null;
+  public flashGrenade: THREE.Group | null = null;
+  public fragGrenade: THREE.Group | null = null;
+  public incendiaryGrenade: THREE.Group | null = null;
+
+  // Real 3D PBR Attachments
+  public suppressor: THREE.Group | null = null;
+  public compensator: THREE.Group | null = null;
+  public verticalGrip: THREE.Group | null = null;
+  public angledGrip: THREE.Group | null = null;
+  public laser: THREE.Group | null = null;
+
+  // Menu Staging Bay Props & HDRI
   public woodenCrate: THREE.Group | null = null;
   public ammoBox: THREE.Group | null = null;
   public envTexture: THREE.Texture | null = null;
+  public version = 0;
 
   private loadedCallbacks: Array<() => void> = [];
   private started = false;
@@ -40,14 +71,19 @@ export class DeadshiftAssetLoader {
         if (obj.geometry) this.cachedGeometries.add(obj.geometry);
         const list = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of list) {
-          if (m) this.cachedMaterials.add(m);
+          if (m) {
+            if (m instanceof THREE.MeshStandardMaterial) {
+              m.envMapIntensity = Math.max(m.envMapIntensity ?? 1.0, 1.35);
+            }
+            this.cachedMaterials.add(m);
+          }
         }
       }
     });
   }
 
-  public isCachedGeometry(g: THREE.BufferGeometry): boolean {
-    return this.cachedGeometries.has(g);
+  public isCachedGeometry(g: BufferGeometryLike): boolean {
+    return this.cachedGeometries.has(g as THREE.BufferGeometry);
   }
 
   public isCachedMaterial(m: THREE.Material): boolean {
@@ -59,6 +95,7 @@ export class DeadshiftAssetLoader {
   }
 
   private notify(): void {
+    this.version += 1;
     for (const cb of this.loadedCallbacks) {
       try {
         cb();
@@ -68,13 +105,25 @@ export class DeadshiftAssetLoader {
     }
   }
 
+  private loadAndStore(
+    relPath: string,
+    assign: (scene: THREE.Group, gltf: GLTF) => void
+  ): void {
+    this.loadGltf(resolveAssetUrl(relPath)).then((gltf) => {
+      if (!gltf) return;
+      this.registerCachedAsset(gltf.scene);
+      assign(gltf.scene, gltf);
+      this.notify();
+    });
+  }
+
   public startPreload(renderer: THREE.WebGLRenderer): void {
     if (this.started) return;
     this.started = true;
 
     // 1. Photoscanned Poly Haven CC0 Abandoned Factory HDRI -> PMREM Environment Map
     this.rgbeLoader.load(
-      '/env/warehouse_1k.hdr',
+      resolveAssetUrl('env/warehouse_1k.hdr'),
       (hdrTex) => {
         try {
           hdrTex.mapping = THREE.EquirectangularReflectionMapping;
@@ -96,49 +145,57 @@ export class DeadshiftAssetLoader {
     );
 
     // 2. Rigged High-Poly Mixamo Tactical Soldier (Soldier.glb)
-    this.loadGltf('/models/Soldier.glb').then((gltf) => {
-      if (!gltf) return;
-      this.registerCachedAsset(gltf.scene);
-      gltf.scene.traverse((obj) => {
+    this.loadAndStore('models/Soldier.glb', (scene, gltf) => {
+      scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) obj.frustumCulled = false;
       });
       this.soldier = {
-        scene: gltf.scene,
+        scene,
         animations: gltf.animations ?? [],
       };
-      this.notify();
     });
 
-    // 3. Poly Haven CC0 4K-sourced Service Pistol (1K WebGL glTF)
-    this.loadGltf('/models/service_pistol/service_pistol_1k.gltf').then((gltf) => {
-      if (!gltf) return;
-      this.registerCachedAsset(gltf.scene);
-      this.servicePistol = gltf.scene;
-      this.notify();
-    });
+    // 3. Complete High-Poly 2K PBR Firearm, Melee & Grenade Suite
+    this.loadAndStore('models/weapons/rifle.glb', (s) => (this.rifle = s));
+    this.loadAndStore('models/weapons/smg.glb', (s) => (this.smg = s));
+    this.loadAndStore('models/weapons/pump_shotgun.glb', (s) => (this.pumpShotgun = s));
+    this.loadAndStore('models/weapons/battle_rifle.glb', (s) => (this.battleRifle = s));
+    this.loadAndStore('models/weapons/revolver.glb', (s) => (this.revolver = s));
+    this.loadAndStore('models/weapons/combat_knife.glb', (s) => (this.combatKnife = s));
+    this.loadAndStore(
+      'models/service_pistol/service_pistol_1k.gltf',
+      (s) => (this.servicePistol = s)
+    );
+    this.loadAndStore(
+      'models/bolt_rifle/bolt_action_rifle_7_62_1k.gltf',
+      (s) => (this.boltRifle = s)
+    );
 
-    // 4. Poly Haven CC0 Bolt-Action Rifle 7.62 (1K WebGL glTF)
-    this.loadGltf('/models/bolt_rifle/bolt_action_rifle_7_62_1k.gltf').then((gltf) => {
-      if (!gltf) return;
-      this.registerCachedAsset(gltf.scene);
-      this.boltRifle = gltf.scene;
-      this.notify();
-    });
+    // 4. Sculpted PBR Grenades
+    this.loadAndStore('models/weapons/smoke_grenade.glb', (s) => (this.smokeGrenade = s));
+    this.loadAndStore('models/weapons/flash_grenade.glb', (s) => (this.flashGrenade = s));
+    this.loadAndStore('models/weapons/frag_grenade.glb', (s) => (this.fragGrenade = s));
+    this.loadAndStore(
+      'models/weapons/incendiary_grenade.glb',
+      (s) => (this.incendiaryGrenade = s)
+    );
 
-    // 5. Poly Haven CC0 Wooden Military Crate & Ammo Box for AAA Menu Staging Bay
-    this.loadGltf('/models/wooden_crate/wooden_crate_01_1k.gltf').then((gltf) => {
-      if (!gltf) return;
-      this.registerCachedAsset(gltf.scene);
-      this.woodenCrate = gltf.scene;
-      this.notify();
-    });
+    // 5. Sculpted PBR Attachments
+    this.loadAndStore('models/attachments/suppressor.glb', (s) => (this.suppressor = s));
+    this.loadAndStore('models/attachments/compensator.glb', (s) => (this.compensator = s));
+    this.loadAndStore(
+      'models/attachments/vertical_grip.glb',
+      (s) => (this.verticalGrip = s)
+    );
+    this.loadAndStore('models/attachments/angled_grip.glb', (s) => (this.angledGrip = s));
+    this.loadAndStore('models/attachments/laser.glb', (s) => (this.laser = s));
 
-    this.loadGltf('/models/ammo_box/ammo_box_1k.gltf').then((gltf) => {
-      if (!gltf) return;
-      this.registerCachedAsset(gltf.scene);
-      this.ammoBox = gltf.scene;
-      this.notify();
-    });
+    // 6. Poly Haven CC0 Wooden Military Crate & Ammo Box for AAA Menu Staging Bay
+    this.loadAndStore(
+      'models/wooden_crate/wooden_crate_01_1k.gltf',
+      (s) => (this.woodenCrate = s)
+    );
+    this.loadAndStore('models/ammo_box/ammo_box_1k.gltf', (s) => (this.ammoBox = s));
   }
 
   private loadGltf(url: string): Promise<GLTF | null> {
@@ -157,3 +214,5 @@ export class DeadshiftAssetLoader {
     return SkeletonUtils.clone(this.soldier.scene);
   }
 }
+
+type BufferGeometryLike = THREE.BufferGeometry;

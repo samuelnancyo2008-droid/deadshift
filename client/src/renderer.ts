@@ -163,6 +163,8 @@ export class DeadshiftRenderer {
   private currentViewmodelKey = '';
   private muzzleFlashMesh: THREE.Mesh;
   private muzzleFlashLight: THREE.PointLight;
+  private vmKeyFillLight: THREE.PointLight;
+  private vmRimLight: THREE.PointLight;
   private muzzleFlashTimer = 0;
   private viewmodelRecoilKick = 0;
   private mechanicalCycleTimer = 0;
@@ -258,6 +260,15 @@ export class DeadshiftRenderer {
     this.muzzleFlashLight = new THREE.PointLight(0xffb454, 0, 11);
     this.muzzleFlashLight.position.set(0.14, -0.06, -0.82);
     this.camera.add(this.muzzleFlashLight);
+
+    // Dedicated short-range Viewmodel PBR Rim & Key-Fill Rig (illuminates ONLY the 0.36x first-person weapon, zero wall wash!)
+    this.vmKeyFillLight = new THREE.PointLight(0xfff1dc, 1.45, 1.05, 1.6);
+    this.vmKeyFillLight.position.set(0.28, 0.22, -0.06);
+    this.camera.add(this.vmKeyFillLight);
+
+    this.vmRimLight = new THREE.PointLight(0x7dd3fc, 1.15, 0.95, 1.6);
+    this.vmRimLight.position.set(-0.26, 0.26, -0.18);
+    this.camera.add(this.vmRimLight);
 
     this.muzzleFlashMesh = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.065, 0),
@@ -623,6 +634,8 @@ export class DeadshiftRenderer {
     this.mapGroup.visible = !visible;
     this.decalsGroup.visible = !visible;
     this.dynamicGroup.visible = !visible;
+    this.vmKeyFillLight.visible = !visible;
+    this.vmRimLight.visible = !visible;
     if (visible) {
       this.viewmodelRoot.visible = false;
       this.camera.fov = 46; // Cinematic medium telephoto lens for AAA shooter menu!
@@ -700,6 +713,12 @@ export class DeadshiftRenderer {
     // 4. Refresh Menu Showcase & Viewmodel when GLB weapon meshes arrive
     this.currentViewmodelKey = '';
     this.menuGunsmithKey = '';
+    if (this.menuHeroOperator) {
+      this.menuHeroOperator.weaponKey = '';
+    }
+    for (const rig of this.characterRigs.values()) {
+      rig.weaponKey = '';
+    }
     if (this.menuHeroLoadout) {
       this.syncMenuShowcase(this.menuHeroLoadout, this.menuGunsmithSlot);
     }
@@ -1333,14 +1352,15 @@ export class DeadshiftRenderer {
     loadout: PlayerLoadout,
     team: TeamId
   ): void {
+    const ver = this.assets.version;
     const key =
       slot === 1
-        ? `1:${team}:${loadout.primary}:${JSON.stringify(loadout.primaryAttachments)}`
+        ? `1:${team}:${loadout.primary}:${JSON.stringify(loadout.primaryAttachments)}:${ver}`
         : slot === 2
-          ? `2:${team}:${loadout.secondary}:${JSON.stringify(loadout.secondaryAttachments)}`
+          ? `2:${team}:${loadout.secondary}:${JSON.stringify(loadout.secondaryAttachments)}:${ver}`
           : slot === 3
-            ? `3:${team}:knife`
-            : `${slot}:${team}:${loadout.grenades[slot === 4 ? 0 : 1]}`;
+            ? `3:${team}:knife:${ver}`
+            : `${slot}:${team}:${loadout.grenades[slot === 4 ? 0 : 1]}:${ver}`;
 
     if (key === this.currentViewmodelKey) return;
     this.currentViewmodelKey = key;

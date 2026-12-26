@@ -34,4 +34,6 @@ npm run dev
 - **Entwicklung (Client):** `http://localhost:5173`
 - **Multiplayer-Server:** `http://localhost:3001` (Health: `http://localhost:3001/api/health`)
 - **Single-Origin Produktion:** `npm run start:prod`
+- **24/7 Live-Website (GitHub Pages):** https://samuelnancyo2008-droid.github.io/deadshift/
 - **Cloud-Deployment (Render / Railway / Docker / Cloudflare):** Siehe [DEPLOY.md](DEPLOY.md)
+- **3D-PBR-Asset-Lizenzen & Credits:** Siehe [CREDITS.md](CREDITS.md)

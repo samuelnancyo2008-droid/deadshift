@@ -42,7 +42,7 @@ export const DEFAULT_KEYBINDS: KeybindMap = {
   moveRight: 'KeyD',
   sprint: 'ShiftLeft',
   walk: 'AltLeft',
-  crouch: 'ControlLeft',
+  crouch: 'KeyC',
   jump: 'Space',
   fire: 'Mouse0',
   ads: 'Mouse2',

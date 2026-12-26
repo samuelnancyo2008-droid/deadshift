@@ -18,15 +18,15 @@ describe('DEADSHIFT Customizable Keybindings', () => {
 
   it('sanitizes partial, duplicate, or invalid stored keybinds back to unique valid bindings', () => {
     const cleaned = sanitizeKeybinds({
-      crouch: 'KeyC',
+      crouch: 'KeyV',
       reload: 'Mouse3',
       jump: 'Escape', // reserved -> must revert to default Space
-      moveForward: 'KeyC', // duplicate of crouch -> must get unique fallback
+      moveForward: 'KeyV', // duplicate of crouch -> must get unique fallback
       sprint: 'invalid code!',
     });
 
-    expect(cleaned.moveForward).toBe('KeyC');
-    expect(cleaned.crouch).toBe('ControlLeft');
+    expect(cleaned.moveForward).toBe('KeyV');
+    expect(cleaned.crouch).toBe('KeyC');
     expect(cleaned.reload).toBe('Mouse3');
     expect(cleaned.jump).toBe('Space');
     expect(cleaned.sprint).toBe('ShiftLeft');
@@ -43,7 +43,7 @@ describe('DEADSHIFT Customizable Keybindings', () => {
     expect(res1.keybinds.reload).toBe('KeyF');
     expect(res1.keybinds.interact).toBe('KeyR');
 
-    // Rebind crouch (ControlLeft) to free side mouse button Mouse4 -> no swap needed
+    // Rebind crouch (KeyC) to free side mouse button Mouse4 -> no swap needed
     const res2 = assignKeybind(res1.keybinds, 'crouch', 'Mouse4');
     expect(res2.swappedWith).toBeNull();
     expect(res2.keybinds.crouch).toBe('Mouse4');

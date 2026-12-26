@@ -94,23 +94,29 @@ export function getPlayerEyePosition(player: Pick<PlayerState, 'pos' | 'yaw' | '
   };
 }
 
-/** Evaluate height of a stair segment at (x, z), or null if outside footprint */
+const MAX_STEP_UP = 0.58;
+const MAX_STEP_DOWN = 0.52;
+
+/** Evaluate highest supported height of a stair segment beneath a player cylinder of `pad` radius */
 export function getStairHeightAt(stair: StairSegment, x: number, z: number, pad = 0): number | null {
   if (
-    x < stair.minX - pad ||
-    x > stair.maxX + pad ||
-    z < stair.minZ - pad ||
-    z > stair.maxZ + pad
+    x + pad < stair.minX ||
+    x - pad > stair.maxX ||
+    z + pad < stair.minZ ||
+    z - pad > stair.maxZ
   ) {
     return null;
   }
   let t: number;
   if (stair.axis === 'z') {
     const span = Math.max(0.01, stair.maxZ - stair.minZ);
-    t = stair.ascendDir === 1 ? (z - stair.minZ) / span : (stair.maxZ - z) / span;
+    // Support cylinder on its uphill-most contact point within [z - pad, z + pad] so bottom & top transitions are 100% seamless!
+    const sampleZ = clamp(z + stair.ascendDir * pad, stair.minZ, stair.maxZ);
+    t = stair.ascendDir === 1 ? (sampleZ - stair.minZ) / span : (stair.maxZ - sampleZ) / span;
   } else {
     const span = Math.max(0.01, stair.maxX - stair.minX);
-    t = stair.ascendDir === 1 ? (x - stair.minX) / span : (stair.maxX - x) / span;
+    const sampleX = clamp(x + stair.ascendDir * pad, stair.minX, stair.maxX);
+    t = stair.ascendDir === 1 ? (sampleX - stair.minX) / span : (stair.maxX - sampleX) / span;
   }
   t = clamp(t, 0, 1);
   return stair.yStart + t * (stair.yEnd - stair.yStart);
@@ -535,8 +541,8 @@ function collidesHorizontally(
   const maxX = x + radius;
   const minZ = z - radius;
   const maxZ = z + radius;
-  const minY = y + 0.08;
-  const maxY = y + height - 0.04;
+  const minY = y + 0.04;
+  const maxY = y + height - 0.03;
 
   for (const b of boxes) {
     if (b.visualOnly) continue;
@@ -552,18 +558,94 @@ function collidesHorizontally(
     }
   }
 
-  // Solid side/back collision against staircases when player is below the stair tread height
+  // Solid side/back collision against staircases ONLY when stair tread is higher than step-up reach!
   for (const s of stairs) {
     if (maxX > s.minX && minX < s.maxX && maxZ > s.minZ && minZ < s.maxZ) {
       const cx = clamp(x, s.minX, s.maxX);
       const cz = clamp(z, s.minZ, s.maxZ);
       const sh = getStairHeightAt(s, cx, cz, 0);
-      if (sh !== null && maxY > s.yStart + 0.05 && y + 0.56 < sh) {
+      if (sh !== null && maxY > s.yStart + 0.05 && y + MAX_STEP_UP < sh) {
         return true;
       }
     }
   }
   return false;
+}
+
+/**
+ * Gently pushes (pos.x, pos.z) out of any horizontal AABB or high stair-side overlap
+ * along the minimum translation vector so a player can NEVER become stuck!
+ */
+function resolveHorizontalPenetration(
+  boxes: MapBox[],
+  stairs: StairSegment[],
+  pos: Vec3,
+  radius: number,
+  height: number
+): void {
+  const eps = 0.0015;
+  const maxPush = radius * 1.35;
+
+  for (let iter = 0; iter < 4; iter++) {
+    let pushed = false;
+    const minY = pos.y + 0.04;
+    const maxY = pos.y + height - 0.03;
+
+    for (const b of boxes) {
+      if (b.visualOnly) continue;
+      if (maxY <= b.min.y || minY >= b.max.y) continue;
+      const minX = pos.x - radius;
+      const maxX = pos.x + radius;
+      const minZ = pos.z - radius;
+      const maxZ = pos.z + radius;
+      if (maxX <= b.min.x || minX >= b.max.x || maxZ <= b.min.z || minZ >= b.max.z) {
+        continue;
+      }
+
+      const dLeft = maxX - b.min.x;
+      const dRight = b.max.x - minX;
+      const dBack = maxZ - b.min.z;
+      const dFwd = b.max.z - minZ;
+      const minPen = Math.min(dLeft, dRight, dBack, dFwd);
+      if (minPen > maxPush) continue;
+
+      if (minPen === dLeft) pos.x -= dLeft + eps;
+      else if (minPen === dRight) pos.x += dRight + eps;
+      else if (minPen === dBack) pos.z -= dBack + eps;
+      else pos.z += dFwd + eps;
+      pushed = true;
+    }
+
+    for (const s of stairs) {
+      if (maxY <= s.yStart + 0.05) continue;
+      const minX = pos.x - radius;
+      const maxX = pos.x + radius;
+      const minZ = pos.z - radius;
+      const maxZ = pos.z + radius;
+      if (maxX <= s.minX || minX >= s.maxX || maxZ <= s.minZ || minZ >= s.maxZ) {
+        continue;
+      }
+      const cx = clamp(pos.x, s.minX, s.maxX);
+      const cz = clamp(pos.z, s.minZ, s.maxZ);
+      const sh = getStairHeightAt(s, cx, cz, 0);
+      if (sh === null || pos.y + MAX_STEP_UP >= sh) continue;
+
+      const dLeft = maxX - s.minX;
+      const dRight = s.maxX - minX;
+      const dBack = maxZ - s.minZ;
+      const dFwd = s.maxZ - minZ;
+      const minPen = Math.min(dLeft, dRight, dBack, dFwd);
+      if (minPen > maxPush) continue;
+
+      if (minPen === dLeft) pos.x -= dLeft + eps;
+      else if (minPen === dRight) pos.x += dRight + eps;
+      else if (minPen === dBack) pos.z -= dBack + eps;
+      else pos.z += dFwd + eps;
+      pushed = true;
+    }
+
+    if (!pushed) break;
+  }
 }
 
 const NON_WALKABLE_TAGS = new Set<MapBox['tag']>([
@@ -587,15 +669,16 @@ export function findGroundSupport(
   let bestY = -Infinity;
   let bestSurface: SurfaceMaterial = 'concrete';
   const maxReachY = y + maxStepUp;
+  const footR = Math.max(0.05, radius - 0.002);
 
-  // Check static walkable boxes (floors, crates, containers, landings — never thin walls/railings!)
+  // Check static walkable boxes using unified full player radius (zero dead-zone at stair landings or crate ledges!)
   for (const b of map.boxes) {
     if (b.visualOnly || (b.tag && NON_WALKABLE_TAGS.has(b.tag))) continue;
     if (
-      x + radius * 0.85 > b.min.x &&
-      x - radius * 0.85 < b.max.x &&
-      z + radius * 0.85 > b.min.z &&
-      z - radius * 0.85 < b.max.z
+      x + footR > b.min.x &&
+      x - footR < b.max.x &&
+      z + footR > b.min.z &&
+      z - footR < b.max.z
     ) {
       if (b.max.y <= maxReachY && b.max.y > bestY) {
         bestY = b.max.y;
@@ -604,10 +687,10 @@ export function findGroundSupport(
     }
   }
 
-  // Check smooth walkable stair ramps
+  // Check smooth walkable stair ramps using unified full player radius on uphill contact edge!
   for (const s of map.stairs) {
-    const sh = getStairHeightAt(s, x, z, radius * 0.45);
-    if (sh !== null && sh <= maxReachY + 0.15 && sh > bestY) {
+    const sh = getStairHeightAt(s, x, z, footR);
+    if (sh !== null && sh <= maxReachY + 0.06 && sh > bestY) {
       bestY = sh;
       bestSurface = s.material;
     }
@@ -617,7 +700,7 @@ export function findGroundSupport(
   return { groundY: bestY, surface: bestSurface };
 }
 
-/** Find lowest ceiling above player head */
+/** Find lowest ceiling above player head across full player radius */
 function findCeilingY(
   boxes: MapBox[],
   x: number,
@@ -626,13 +709,14 @@ function findCeilingY(
   radius: number
 ): number {
   let lowest = Infinity;
+  const headR = Math.max(0.05, radius - 0.002);
   for (const b of boxes) {
     if (b.visualOnly) continue;
     if (
-      x + radius * 0.8 > b.min.x &&
-      x - radius * 0.8 < b.max.x &&
-      z + radius * 0.8 > b.min.z &&
-      z - radius * 0.8 < b.max.z
+      x + headR > b.min.x &&
+      x - headR < b.max.x &&
+      z + headR > b.min.z &&
+      z - headR < b.max.z
     ) {
       if (b.min.y >= y + 0.5 && b.min.y < lowest) {
         lowest = b.min.y;
@@ -667,9 +751,9 @@ export function movePlayer(
   player.yaw = input.yaw;
   player.pitch = clamp(input.pitch, -1.48, 1.48);
 
-  // Smooth crouch transition (prevent uncrouching into low ceiling)
+  // Smooth crouch transition (prevent uncrouching into low ceiling or overhanging slab edge!)
   let targetCrouch = input.crouch ? 1 : 0;
-  if (targetCrouch === 0 && player.crouchAmount > 0.1) {
+  if (targetCrouch === 0 && player.crouchAmount > 0.05) {
     const ceilY = findCeilingY(
       map.boxes,
       player.pos.x,
@@ -677,7 +761,16 @@ export function movePlayer(
       player.pos.z,
       MATCH_RULES.PLAYER_RADIUS
     );
-    if (ceilY - player.pos.y < MATCH_RULES.PLAYER_HEIGHT_STAND + 0.05) {
+    const blockedByOverhang = collidesHorizontally(
+      map.boxes,
+      player.pos.x,
+      player.pos.y,
+      player.pos.z,
+      MATCH_RULES.PLAYER_RADIUS,
+      MATCH_RULES.PLAYER_HEIGHT_STAND + 0.04,
+      map.stairs
+    );
+    if (ceilY - player.pos.y < MATCH_RULES.PLAYER_HEIGHT_STAND + 0.05 || blockedByOverhang) {
       targetCrouch = 1;
     }
   }
@@ -803,37 +896,75 @@ export function movePlayer(
   const startX = player.pos.x;
   const startZ = player.pos.z;
 
-  // Horizontal movement with smooth stair step-up AND downhill stair stickiness & wall sliding
+  // Ensure player never starts a tick trapped inside any edge overlap!
+  resolveHorizontalPenetration(map.boxes, map.stairs, player.pos, radius, height);
+
+  // Horizontal step-slide movement with seamless stair climbing, ceiling check & downhill stickiness
   const wasGroundedBeforeMove = player.onGround && !input.jump;
-  const tryMoveAxis = (nx: number, nz: number): boolean => {
-    const sup = findGroundSupport(map, nx, player.pos.y, nz, radius, 0.58);
-    let stepY = player.pos.y;
+  const tryMoveTo = (nx: number, nz: number): boolean => {
+    const sup = findGroundSupport(map, nx, player.pos.y, nz, radius, MAX_STEP_UP);
+    let candidateY = player.pos.y;
     if (sup && wasGroundedBeforeMove) {
       if (sup.groundY > player.pos.y) {
-        stepY = sup.groundY;
-      } else if (sup.groundY >= player.pos.y - 0.48) {
+        // Verify ceiling headroom at stepped-up height before stepping up
+        const ceilY = findCeilingY(map.boxes, nx, sup.groundY, nz, radius);
+        if (ceilY - sup.groundY >= height + 0.02) {
+          candidateY = sup.groundY;
+        }
+      } else if (sup.groundY >= player.pos.y - MAX_STEP_DOWN) {
         // Follow descending stairs smoothly without breaking onGround or sprinting!
-        stepY = sup.groundY;
+        candidateY = sup.groundY;
       }
     }
-    if (!collidesHorizontally(map.boxes, nx, stepY, nz, radius, height, map.stairs)) {
+
+    if (!collidesHorizontally(map.boxes, nx, candidateY, nz, radius, height, map.stairs)) {
       player.pos.x = nx;
       player.pos.z = nz;
-      if (wasGroundedBeforeMove && Math.abs(stepY - player.pos.y) > 1e-4) {
-        player.pos.y = stepY;
+      if (wasGroundedBeforeMove && Math.abs(candidateY - player.pos.y) > 1e-4) {
+        player.pos.y = candidateY;
+        if (sup) player.surface = sup.surface;
       }
       return true;
+    }
+
+    // Fallback: try stepping up onto MAX_STEP_UP clearance if grounded or mid-jump near a stair/ledge lip
+    const stepProbeY = sup && sup.groundY > player.pos.y ? sup.groundY : player.pos.y + MAX_STEP_UP;
+    if (stepProbeY <= player.pos.y + MAX_STEP_UP + 0.02) {
+      const ceilY = findCeilingY(map.boxes, nx, stepProbeY, nz, radius);
+      if (
+        ceilY - stepProbeY >= height + 0.02 &&
+        !collidesHorizontally(map.boxes, nx, stepProbeY, nz, radius, height, map.stairs)
+      ) {
+        const settle = findGroundSupport(map, nx, stepProbeY, nz, radius, 0.08);
+        const finalY = settle ? settle.groundY : stepProbeY;
+        if (!collidesHorizontally(map.boxes, nx, finalY, nz, radius, height, map.stairs)) {
+          player.pos.x = nx;
+          player.pos.z = nz;
+          player.pos.y = finalY;
+          if (settle) {
+            player.surface = settle.surface;
+            if (player.vel.y <= 0) {
+              player.vel.y = 0;
+              player.onGround = true;
+            }
+          }
+          return true;
+        }
+      }
     }
     return false;
   };
 
-  const nextX = player.pos.x + player.vel.x * dt;
-  if (!tryMoveAxis(nextX, player.pos.z)) {
-    player.vel.x = 0;
-  }
-  const nextZ = player.pos.z + player.vel.z * dt;
-  if (!tryMoveAxis(player.pos.x, nextZ)) {
-    player.vel.z = 0;
+  // Try full 2D move first so angled/stair movement doesn't snag on axis order, then slide per axis!
+  const targetX = player.pos.x + player.vel.x * dt;
+  const targetZ = player.pos.z + player.vel.z * dt;
+  if (!tryMoveTo(targetX, targetZ)) {
+    if (!tryMoveTo(targetX, player.pos.z)) {
+      player.vel.x = 0;
+    }
+    if (!tryMoveTo(player.pos.x, targetZ)) {
+      player.vel.z = 0;
+    }
   }
 
   // Vertical integration + ground snap
@@ -858,9 +989,9 @@ export function movePlayer(
       player.pos.y,
       player.pos.z,
       radius,
-      player.onGround ? 0.52 : 0.12
+      player.onGround ? MAX_STEP_UP : 0.16
     );
-    if (sup && nextY <= sup.groundY + (player.onGround ? 0.48 : 0.04)) {
+    if (sup && nextY <= sup.groundY + (player.onGround ? MAX_STEP_DOWN : 0.06)) {
       if (!player.onGround && prevVy < -8.5) {
         landedHard = true;
       }
@@ -873,6 +1004,9 @@ export function movePlayer(
       player.onGround = false;
     }
   }
+
+  // Post-vertical depenetration: if falling off a ledge/stair edge slightly grazed a box/stair flank, push cleanly outside!
+  resolveHorizontalPenetration(map.boxes, map.stairs, player.pos, radius, height);
 
   // Clamp to map bounds safely
   player.pos.x = clamp(player.pos.x, map.bounds.minX + radius, map.bounds.maxX - radius);

@@ -178,6 +178,18 @@
               </div>
             </div>
 
+            <div id="mp-server-url-box" class="mode-config-box hidden">
+              <label class="field-label" for="mp-server-url-input">MULTIPLAYER-SERVER-URL (CLOUD / TUNNEL)</label>
+              <input
+                id="mp-server-url-input"
+                type="url"
+                placeholder="https://deadshift.onrender.com"
+              />
+              <div class="cfg-note">
+                Auf GitHub Pages hier deine Render- oder Cloudflare-Server-URL eintragen (Solo &amp; Testbahn laufen sofort ohne Server).
+              </div>
+            </div>
+
             <div id="mode-config-range" class="mode-config-box hidden">
               <div class="cfg-rules-strip">
                 <span>Unendlich Munition</span>
@@ -556,6 +568,7 @@
             </div>
             <div class="pl-actions">
               <button id="btn-pl-resume" class="btn btn-amber btn-sm">WEITERSPIELEN</button>
+              <button id="btn-pl-fullscreen" class="btn btn-cyan btn-sm">VOLLBILD</button>
               <button id="btn-pl-gunsmith" class="btn btn-outline btn-sm">GUNSMITH (B)</button>
               <button id="btn-pl-settings" class="btn btn-outline btn-sm">OPTIONEN</button>
               <button id="btn-pl-quit" class="btn btn-danger btn-sm">HAUPTMENÜ</button>
