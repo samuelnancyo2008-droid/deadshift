@@ -2414,35 +2414,35 @@ export class DeadshiftRenderer {
             const slapPulse = Math.exp(-Math.pow((p - 0.73) / 0.038, 2));
             const rackPulse = Math.exp(-Math.pow((p - 0.87) / 0.042, 2));
 
-            posX -= cant * 0.038;
-            posY += cant * 0.022 + slapPulse * 0.024 - rackPulse * 0.012;
+            posX -= cant * 0.042;
+            posY += cant * 0.044 + slapPulse * 0.026 - rackPulse * 0.012;
             posZ += rackPulse * 0.022;
-            rotZ += cant * (vm.reloadStyle === 'mag_pistol' ? 0.48 : 0.42);
-            rotY += cant * 0.22;
-            rotX += cant * 0.08 + slapPulse * 0.09 - rackPulse * 0.08;
+            rotZ += cant * (vm.reloadStyle === 'mag_pistol' ? 0.48 : 0.44);
+            rotY += cant * 0.24;
+            rotX += cant * 0.11 + slapPulse * 0.09 - rackPulse * 0.08;
 
-            // Animate detachable 3D magazine!
+            // Animate detachable 3D magazine clearly inside viewport!
             if (vm.magazinePart) {
               let magDrop = 0;
               let magFwd = 0;
               if (p >= 0.16 && p < 0.46) {
-                const outT = smooth(0.16, 0.42, p);
-                magDrop = -0.24 * outT;
-                magFwd = (vm.reloadStyle === 'mag_pistol' ? 0.04 : -0.035) * outT;
+                const outT = smooth(0.16, 0.43, p);
+                magDrop = -0.145 * outT;
+                magFwd = (vm.reloadStyle === 'mag_pistol' ? 0.035 : -0.042) * outT;
               } else if (p >= 0.46 && p < 0.74) {
-                const inT = 1 - smooth(0.48, 0.72, p);
-                magDrop = -0.24 * inT;
-                magFwd = (vm.reloadStyle === 'mag_pistol' ? 0.04 : -0.035) * inT;
+                const inT = 1 - smooth(0.47, 0.72, p);
+                magDrop = -0.145 * inT;
+                magFwd = (vm.reloadStyle === 'mag_pistol' ? 0.035 : -0.042) * inT;
               }
               vm.magazinePart.position.set(
-                vm.magazineBasePos.x - Math.abs(magDrop) * 0.08,
+                vm.magazineBasePos.x - Math.abs(magDrop) * 0.12,
                 vm.magazineBasePos.y + magDrop,
                 vm.magazineBasePos.z + magFwd
               );
-              vm.magazinePart.visible = !(p > 0.41 && p < 0.5);
+              vm.magazinePart.visible = !(p > 0.43 && p < 0.48);
             }
 
-            // Animate Left Support Hand following magazine -> charging handle -> forend!
+            // Animate Left Support Hand gripping the detached 3D magazine -> charging handle -> forend!
             if (vm.leftHandGroup) {
               const base = vm.leftHandBasePos;
               const target = base.clone();
@@ -2450,12 +2450,12 @@ export class DeadshiftRenderer {
                 const toMag = smooth(0.0, 0.15, p);
                 const dropY =
                   p < 0.46
-                    ? -0.22 * smooth(0.16, 0.42, p)
-                    : -0.22 * (1 - smooth(0.48, 0.72, p));
+                    ? -0.145 * smooth(0.16, 0.43, p)
+                    : -0.145 * (1 - smooth(0.47, 0.72, p));
                 const magPos = new THREE.Vector3(
-                  vm.magGrabPos.x - 0.015,
+                  vm.magGrabPos.x - 0.018,
                   vm.magGrabPos.y + dropY,
-                  vm.magGrabPos.z
+                  vm.magGrabPos.z - 0.02
                 );
                 target.lerp(magPos, toMag);
               } else {

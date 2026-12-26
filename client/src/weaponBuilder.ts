@@ -1715,15 +1715,15 @@ function buildRealisticFirstPersonHands(params: {
       16
     );
 
-  const rWristStart = new THREE.Vector3(0.012, -0.022, 0.024);
+  const rWristStart = new THREE.Vector3(0.01, -0.012, 0.014);
   const rElbowEnd = new THREE.Vector3(0.11, -0.22, 0.34);
   const rWrist = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.027, 0.031, 0.048, 14),
+    new THREE.CylinderGeometry(0.026, 0.03, 0.074, 14),
     mats.gloveCarbon
   );
-  orientAlong(rWrist, rWristStart, rElbowEnd, 0.1);
-  const rForearm = new THREE.Mesh(makeFoldedSleeveGeo(0.32), sleeveMat);
-  orientAlong(rForearm, rWristStart, rElbowEnd, 0.58);
+  orientAlong(rWrist, rWristStart, rElbowEnd, 0.07);
+  const rForearm = new THREE.Mesh(makeFoldedSleeveGeo(0.4), sleeveMat);
+  orientAlong(rForearm, rWristStart, rElbowEnd, 0.52);
   rHand.add(rWrist, rForearm);
   g.add(rHand);
 
@@ -1748,18 +1748,18 @@ function buildRealisticFirstPersonHands(params: {
   // Support Thumb resting cleanly forward along left rail (tactical C-clamp grip!)
   addFinger(lHand, -0.021, 0.017, -0.008, 0.03, 0.022, 0.008, [-0.24, 0.14, 0], 0.22);
 
-  // Angled steeply downward & back toward left ribs so forearm enters cleanly from bottom-left!
-  const lWristStart = new THREE.Vector3(-0.016, -0.012, 0.022);
+  // Seamless overlapping palm -> wrist cuff -> folded sleeve (zero air gaps!)
+  const lWristStart = new THREE.Vector3(-0.012, -0.004, 0.01);
   const lElbowEnd = new THREE.Vector3(-0.145, -0.35, 0.36);
 
   const lWristCuff = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.027, 0.03, 0.046, 14),
+    new THREE.CylinderGeometry(0.026, 0.031, 0.078, 14),
     mats.gloveCarbon
   );
-  orientAlong(lWristCuff, lWristStart, lElbowEnd, 0.09);
+  orientAlong(lWristCuff, lWristStart, lElbowEnd, 0.07);
 
-  const lForearm = new THREE.Mesh(makeFoldedSleeveGeo(0.36), sleeveMat);
-  orientAlong(lForearm, lWristStart, lElbowEnd, 0.56);
+  const lForearm = new THREE.Mesh(makeFoldedSleeveGeo(0.44), sleeveMat);
+  orientAlong(lForearm, lWristStart, lElbowEnd, 0.5);
   lHand.add(lWristCuff, lForearm);
   g.add(lHand);
 
