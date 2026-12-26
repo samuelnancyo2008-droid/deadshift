@@ -1,0 +1,883 @@
+import {
+  MATCH_RULES,
+  type HitZone,
+  type MapBox,
+  type MapDefinition,
+  type PlayerInput,
+  type PlayerState,
+  type ShootingTarget,
+  type SmokeCloud,
+  type StairSegment,
+  type SurfaceMaterial,
+  type Vec3,
+} from './types.js';
+import type { EffectiveWeaponStats } from './weapons.js';
+
+export function vec3Add(a: Vec3, b: Vec3): Vec3 {
+  return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
+}
+
+export function vec3Sub(a: Vec3, b: Vec3): Vec3 {
+  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+}
+
+export function vec3Scale(v: Vec3, s: number): Vec3 {
+  return { x: v.x * s, y: v.y * s, z: v.z * s };
+}
+
+export function vec3Dot(a: Vec3, b: Vec3): number {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+export function vec3Len(v: Vec3): number {
+  return Math.hypot(v.x, v.y, v.z);
+}
+
+export function vec3Dist(a: Vec3, b: Vec3): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+export function vec3Norm(v: Vec3): Vec3 {
+  const l = Math.hypot(v.x, v.y, v.z);
+  if (l < 1e-6) return { x: 0, y: 0, z: -1 };
+  return { x: v.x / l, y: v.y / l, z: v.z / l };
+}
+
+export function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+export function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * clamp(t, 0, 1);
+}
+
+/** Forward direction from yaw (0 = -Z, PI/2 = -X) and pitch (+ = up) */
+export function aimDirection(yaw: number, pitch: number): Vec3 {
+  const cosP = Math.cos(pitch);
+  return {
+    x: -Math.sin(yaw) * cosP,
+    y: Math.sin(pitch),
+    z: -Math.cos(yaw) * cosP,
+  };
+}
+
+/** Right vector horizontal from yaw */
+export function rightVector(yaw: number): Vec3 {
+  return {
+    x: Math.cos(yaw),
+    y: 0,
+    z: -Math.sin(yaw),
+  };
+}
+
+export function getPlayerHeight(crouchAmount: number): number {
+  return lerp(
+    MATCH_RULES.PLAYER_HEIGHT_STAND,
+    MATCH_RULES.PLAYER_HEIGHT_CROUCH,
+    crouchAmount
+  );
+}
+
+export function getPlayerEyePosition(player: Pick<PlayerState, 'pos' | 'yaw' | 'crouchAmount' | 'leanAmount'>): Vec3 {
+  const eyeH = lerp(
+    MATCH_RULES.EYE_HEIGHT_STAND,
+    MATCH_RULES.EYE_HEIGHT_CROUCH,
+    player.crouchAmount
+  );
+  const r = rightVector(player.yaw);
+  const leanOff = player.leanAmount * MATCH_RULES.LEAN_OFFSET_X;
+  const leanDip = Math.abs(player.leanAmount) * 0.06;
+  return {
+    x: player.pos.x + r.x * leanOff,
+    y: player.pos.y + eyeH - leanDip,
+    z: player.pos.z + r.z * leanOff,
+  };
+}
+
+/** Evaluate height of a stair segment at (x, z), or null if outside footprint */
+export function getStairHeightAt(stair: StairSegment, x: number, z: number, pad = 0): number | null {
+  if (
+    x < stair.minX - pad ||
+    x > stair.maxX + pad ||
+    z < stair.minZ - pad ||
+    z > stair.maxZ + pad
+  ) {
+    return null;
+  }
+  let t: number;
+  if (stair.axis === 'z') {
+    const span = Math.max(0.01, stair.maxZ - stair.minZ);
+    t = stair.ascendDir === 1 ? (z - stair.minZ) / span : (stair.maxZ - z) / span;
+  } else {
+    const span = Math.max(0.01, stair.maxX - stair.minX);
+    t = stair.ascendDir === 1 ? (x - stair.minX) / span : (stair.maxX - x) / span;
+  }
+  t = clamp(t, 0, 1);
+  return stair.yStart + t * (stair.yEnd - stair.yStart);
+}
+
+/** Generate collision boxes for stair steps (used for raycasts & grenades) */
+export function expandStairsToBoxes(stairs: StairSegment[]): MapBox[] {
+  const result: MapBox[] = [];
+  for (const s of stairs) {
+    const n = Math.max(2, s.steps);
+    const dy = (s.yEnd - s.yStart) / n;
+    for (let i = 0; i < n; i++) {
+      const f0 = i / n;
+      const f1 = (i + 1) / n;
+      const topY = s.yStart + (i + 1) * dy;
+      const botY = Math.max(s.yStart - 0.15, topY - Math.max(0.32, dy * 1.6));
+      if (s.axis === 'z') {
+        const z0 =
+          s.ascendDir === 1
+            ? s.minZ + f0 * (s.maxZ - s.minZ)
+            : s.maxZ - f1 * (s.maxZ - s.minZ);
+        const z1 =
+          s.ascendDir === 1
+            ? s.minZ + f1 * (s.maxZ - s.minZ)
+            : s.maxZ - f0 * (s.maxZ - s.minZ);
+        result.push({
+          id: `${s.id}_step_${i}`,
+          min: { x: s.minX, y: botY, z: Math.min(z0, z1) },
+          max: { x: s.maxX, y: topY, z: Math.max(z0, z1) },
+          material: s.material,
+          color: s.color,
+          tag: 'stair_step',
+        });
+      } else {
+        const x0 =
+          s.ascendDir === 1
+            ? s.minX + f0 * (s.maxX - s.minX)
+            : s.maxX - f1 * (s.maxX - s.minX);
+        const x1 =
+          s.ascendDir === 1
+            ? s.minX + f1 * (s.maxX - s.minX)
+            : s.maxX - f0 * (s.maxX - s.minX);
+        result.push({
+          id: `${s.id}_step_${i}`,
+          min: { x: Math.min(x0, x1), y: botY, z: s.minZ },
+          max: { x: Math.max(x0, x1), y: topY, z: s.maxZ },
+          material: s.material,
+          color: s.color,
+          tag: 'stair_step',
+        });
+      }
+    }
+  }
+  return result;
+}
+
+export interface RayBoxHit {
+  dist: number;
+  point: Vec3;
+  normal: Vec3;
+  box: MapBox;
+}
+
+export function raycastAABB(
+  origin: Vec3,
+  dir: Vec3,
+  maxDist: number,
+  b: MapBox
+): RayBoxHit | null {
+  let tmin = 0;
+  let tmax = maxDist;
+  let hitAxis: 'x' | 'y' | 'z' = 'x';
+  let hitSign = 1;
+
+  const axes: Array<'x' | 'y' | 'z'> = ['x', 'y', 'z'];
+  for (const ax of axes) {
+    const o = origin[ax];
+    const d = dir[ax];
+    const bmin = b.min[ax];
+    const bmax = b.max[ax];
+    if (Math.abs(d) < 1e-8) {
+      if (o < bmin || o > bmax) return null;
+    } else {
+      const inv = 1 / d;
+      let t1 = (bmin - o) * inv;
+      let t2 = (bmax - o) * inv;
+      let sign = -1;
+      if (t1 > t2) {
+        const tmp = t1;
+        t1 = t2;
+        t2 = tmp;
+        sign = 1;
+      }
+      if (t1 > tmin) {
+        tmin = t1;
+        hitAxis = ax;
+        hitSign = sign;
+      }
+      if (t2 < tmax) {
+        tmax = t2;
+      }
+      if (tmin > tmax) return null;
+    }
+  }
+
+  if (tmin <= 0.001 || tmin > maxDist) return null;
+  const normal: Vec3 = { x: 0, y: 0, z: 0 };
+  normal[hitAxis] = hitSign;
+  return {
+    dist: tmin,
+    point: {
+      x: origin.x + dir.x * tmin,
+      y: origin.y + dir.y * tmin,
+      z: origin.z + dir.z * tmin,
+    },
+    normal,
+    box: b,
+  };
+}
+
+export interface WallbangSegment {
+  dist: number;
+  point: Vec3;
+  normal: Vec3;
+  material: SurfaceMaterial;
+  penetrated: boolean;
+  damageMultiplierAfter: number;
+}
+
+export interface WorldRayResult {
+  stopDist: number;
+  stopPoint: Vec3;
+  impacts: WallbangSegment[];
+}
+
+export function isPenetrableBox(b: MapBox): boolean {
+  if (b.penetrationMultiplier !== undefined && b.penetrationMultiplier > 0) {
+    return true;
+  }
+  return b.material === 'wood' || b.material === 'drywall' || b.material === 'metal';
+}
+
+export function getBoxPenetrationMultiplier(b: MapBox): number {
+  if (b.penetrationMultiplier !== undefined) return b.penetrationMultiplier;
+  if (b.material === 'drywall') return 0.72;
+  if (b.material === 'wood') return 0.62;
+  if (b.material === 'metal') return 0.5;
+  return 0;
+}
+
+/**
+ * Traces a bullet ray through map boxes + stair boxes.
+ * - Solid concrete / gravel / steel_stairs stop bullets immediately (0% wallbang).
+ * - Thin wood crates, sheet metal, drywall allow wallbangs with reduced damage!
+ */
+export function raycastWorldWithWallbangs(
+  allBoxes: MapBox[],
+  origin: Vec3,
+  dir: Vec3,
+  maxDist: number,
+  weaponWallbangPower: number
+): WorldRayResult {
+  const hits: RayBoxHit[] = [];
+  for (const b of allBoxes) {
+    if (b.visualOnly) continue;
+    const h = raycastAABB(origin, dir, maxDist, b);
+    if (h) hits.push(h);
+  }
+  hits.sort((a, b) => a.dist - b.dist);
+
+  const impacts: WallbangSegment[] = [];
+  let damageMult = 1.0;
+  let penetrations = 0;
+
+  for (const h of hits) {
+    const canPenetrate =
+      isPenetrableBox(h.box) && weaponWallbangPower > 0.25 && penetrations < 2;
+    if (!canPenetrate) {
+      impacts.push({
+        dist: h.dist,
+        point: h.point,
+        normal: h.normal,
+        material: h.box.material,
+        penetrated: false,
+        damageMultiplierAfter: 0,
+      });
+      return {
+        stopDist: h.dist,
+        stopPoint: h.point,
+        impacts,
+      };
+    }
+    const basePen = getBoxPenetrationMultiplier(h.box);
+    // Blend box penetration with weapon wallbang power
+    const stepMult = clamp(basePen * (0.72 + weaponWallbangPower * 0.4), 0.28, 0.85);
+    damageMult *= stepMult;
+    penetrations++;
+    impacts.push({
+      dist: h.dist,
+      point: h.point,
+      normal: h.normal,
+      material: h.box.material,
+      penetrated: true,
+      damageMultiplierAfter: damageMult,
+    });
+  }
+
+  return {
+    stopDist: maxDist,
+    stopPoint: {
+      x: origin.x + dir.x * maxDist,
+      y: origin.y + dir.y * maxDist,
+      z: origin.z + dir.z * maxDist,
+    },
+    impacts,
+  };
+}
+
+/** Check whether a ray segment (a -> b) passes through a smoke cloud sphere */
+export function rayIntersectsSphere(
+  origin: Vec3,
+  dir: Vec3,
+  maxDist: number,
+  center: Vec3,
+  radius: number
+): boolean {
+  const oc = vec3Sub(origin, center);
+  const b = vec3Dot(oc, dir);
+  const c = vec3Dot(oc, oc) - radius * radius;
+  const disc = b * b - c;
+  if (disc < 0) return false;
+  const sqrtD = Math.sqrt(disc);
+  const t1 = -b - sqrtD;
+  const t2 = -b + sqrtD;
+  return (t1 >= 0 && t1 <= maxDist) || (t2 >= 0 && t2 <= maxDist) || (t1 < 0 && t2 > maxDist);
+}
+
+/** True if point B is visually visible from point A (not blocked by solid boxes OR active smokes) */
+export function hasLineOfSight(
+  allBoxes: MapBox[],
+  a: Vec3,
+  b: Vec3,
+  smokes: SmokeCloud[] = []
+): boolean {
+  const diff = vec3Sub(b, a);
+  const dist = vec3Len(diff);
+  if (dist < 0.05) return true;
+  const dir = vec3Scale(diff, 1 / dist);
+
+  for (const s of smokes) {
+    if (s.remaining <= 0) continue;
+    if (rayIntersectsSphere(a, dir, dist, s.pos, s.radius * 0.92)) {
+      return false;
+    }
+  }
+
+  for (const bx of allBoxes) {
+    if (bx.visualOnly) continue;
+    const h = raycastAABB(a, dir, dist - 0.08, bx);
+    if (h) return false;
+  }
+  return true;
+}
+
+export interface PlayerRayHit {
+  playerId: string;
+  zone: HitZone;
+  dist: number;
+  point: Vec3;
+}
+
+export interface HitboxPose {
+  id: string;
+  alive: boolean;
+  pos: Vec3;
+  yaw: number;
+  crouchAmount: number;
+  leanAmount: number;
+}
+
+/** Raycast against humanoid 3-zone hitboxes (Head / Body / Legs) with real crouch + Q/E lean offset */
+export function raycastPlayers(
+  origin: Vec3,
+  dir: Vec3,
+  maxDist: number,
+  poses: HitboxPose[],
+  excludeId: string
+): PlayerRayHit | null {
+  let best: PlayerRayHit | null = null;
+
+  for (const p of poses) {
+    if (!p.alive || p.id === excludeId) continue;
+    const h = getPlayerHeight(p.crouchAmount);
+    const r = rightVector(p.yaw);
+    const leanOff = p.leanAmount * MATCH_RULES.LEAN_OFFSET_X;
+
+    // 1. Head box (shifted by full lean offset)
+    const headCenterX = p.pos.x + r.x * leanOff;
+    const headCenterZ = p.pos.z + r.z * leanOff;
+    const headTop = p.pos.y + h;
+    const headBot = headTop - 0.34;
+    const headBox: MapBox = {
+      id: 'head',
+      min: { x: headCenterX - 0.19, y: headBot, z: headCenterZ - 0.19 },
+      max: { x: headCenterX + 0.19, y: headTop + 0.04, z: headCenterZ + 0.19 },
+      material: 'concrete',
+      color: '',
+    };
+
+    // 2. Torso box (shifted by 55% lean offset)
+    const torsoX = p.pos.x + r.x * leanOff * 0.55;
+    const torsoZ = p.pos.z + r.z * leanOff * 0.55;
+    const legTop = p.pos.y + h * 0.44;
+    const torsoBox: MapBox = {
+      id: 'body',
+      min: { x: torsoX - 0.29, y: legTop, z: torsoZ - 0.29 },
+      max: { x: torsoX + 0.29, y: headBot, z: torsoZ + 0.29 },
+      material: 'concrete',
+      color: '',
+    };
+
+    // 3. Legs box (rooted at feet)
+    const legsBox: MapBox = {
+      id: 'legs',
+      min: { x: p.pos.x - 0.25, y: p.pos.y, z: p.pos.z - 0.25 },
+      max: { x: p.pos.x + 0.25, y: legTop, z: p.pos.z + 0.25 },
+      material: 'concrete',
+      color: '',
+    };
+
+    const checks: Array<{ zone: HitZone; b: MapBox }> = [
+      { zone: 'head', b: headBox },
+      { zone: 'body', b: torsoBox },
+      { zone: 'legs', b: legsBox },
+    ];
+
+    for (const c of checks) {
+      const hit = raycastAABB(origin, dir, best ? best.dist : maxDist, c.b);
+      if (hit && (!best || hit.dist < best.dist)) {
+        best = {
+          playerId: p.id,
+          zone: c.zone,
+          dist: hit.dist,
+          point: hit.point,
+        };
+      }
+    }
+  }
+
+  return best;
+}
+
+export interface TargetRayHit {
+  target: ShootingTarget;
+  zone: HitZone;
+  dist: number;
+  point: Vec3;
+}
+
+export function raycastShootingTargets(
+  origin: Vec3,
+  dir: Vec3,
+  maxDist: number,
+  targets: ShootingTarget[]
+): TargetRayHit | null {
+  let best: TargetRayHit | null = null;
+  for (const t of targets) {
+    if (t.respawnTimer > 0) continue;
+    const checks: Array<{ zone: HitZone; b: MapBox }> = [
+      {
+        zone: 'head',
+        b: {
+          id: 'th',
+          min: { x: t.pos.x - 0.2, y: t.pos.y + 1.42, z: t.pos.z - 0.16 },
+          max: { x: t.pos.x + 0.2, y: t.pos.y + 1.82, z: t.pos.z + 0.16 },
+          material: 'metal',
+          color: '',
+        },
+      },
+      {
+        zone: 'body',
+        b: {
+          id: 'tb',
+          min: { x: t.pos.x - 0.32, y: t.pos.y + 0.72, z: t.pos.z - 0.16 },
+          max: { x: t.pos.x + 0.32, y: t.pos.y + 1.42, z: t.pos.z + 0.16 },
+          material: 'metal',
+          color: '',
+        },
+      },
+      {
+        zone: 'legs',
+        b: {
+          id: 'tl',
+          min: { x: t.pos.x - 0.25, y: t.pos.y + 0.05, z: t.pos.z - 0.16 },
+          max: { x: t.pos.x + 0.25, y: t.pos.y + 0.72, z: t.pos.z + 0.16 },
+          material: 'metal',
+          color: '',
+        },
+      },
+    ];
+    for (const c of checks) {
+      const hit = raycastAABB(origin, dir, best ? best.dist : maxDist, c.b);
+      if (hit && (!best || hit.dist < best.dist)) {
+        best = { target: t, zone: c.zone, dist: hit.dist, point: hit.point };
+      }
+    }
+  }
+  return best;
+}
+
+/** Test if cylinder/AABB player collides horizontally with any solid map box or stair body */
+function collidesHorizontally(
+  boxes: MapBox[],
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  height: number,
+  stairs: StairSegment[] = []
+): boolean {
+  const minX = x - radius;
+  const maxX = x + radius;
+  const minZ = z - radius;
+  const maxZ = z + radius;
+  const minY = y + 0.08;
+  const maxY = y + height - 0.04;
+
+  for (const b of boxes) {
+    if (b.visualOnly) continue;
+    if (
+      maxX > b.min.x &&
+      minX < b.max.x &&
+      maxZ > b.min.z &&
+      minZ < b.max.z &&
+      maxY > b.min.y &&
+      minY < b.max.y
+    ) {
+      return true;
+    }
+  }
+
+  // Solid side/back collision against staircases when player is below the stair tread height
+  for (const s of stairs) {
+    if (maxX > s.minX && minX < s.maxX && maxZ > s.minZ && minZ < s.maxZ) {
+      const cx = clamp(x, s.minX, s.maxX);
+      const cz = clamp(z, s.minZ, s.maxZ);
+      const sh = getStairHeightAt(s, cx, cz, 0);
+      if (sh !== null && maxY > s.yStart + 0.05 && y + 0.56 < sh) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+const NON_WALKABLE_TAGS = new Set<MapBox['tag']>([
+  'wall',
+  'railing',
+  'pillar',
+  'trim',
+  'drywall',
+  'metal_plate',
+]);
+
+/** Find highest walkable floor/stair surface beneath player footprint */
+export function findGroundSupport(
+  map: MapDefinition,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  maxStepUp: number
+): { groundY: number; surface: SurfaceMaterial } | null {
+  let bestY = -Infinity;
+  let bestSurface: SurfaceMaterial = 'concrete';
+  const maxReachY = y + maxStepUp;
+
+  // Check static walkable boxes (floors, crates, containers, landings — never thin walls/railings!)
+  for (const b of map.boxes) {
+    if (b.visualOnly || (b.tag && NON_WALKABLE_TAGS.has(b.tag))) continue;
+    if (
+      x + radius * 0.85 > b.min.x &&
+      x - radius * 0.85 < b.max.x &&
+      z + radius * 0.85 > b.min.z &&
+      z - radius * 0.85 < b.max.z
+    ) {
+      if (b.max.y <= maxReachY && b.max.y > bestY) {
+        bestY = b.max.y;
+        bestSurface = b.material;
+      }
+    }
+  }
+
+  // Check smooth walkable stair ramps
+  for (const s of map.stairs) {
+    const sh = getStairHeightAt(s, x, z, radius * 0.45);
+    if (sh !== null && sh <= maxReachY + 0.15 && sh > bestY) {
+      bestY = sh;
+      bestSurface = s.material;
+    }
+  }
+
+  if (bestY === -Infinity) return null;
+  return { groundY: bestY, surface: bestSurface };
+}
+
+/** Find lowest ceiling above player head */
+function findCeilingY(
+  boxes: MapBox[],
+  x: number,
+  y: number,
+  z: number,
+  radius: number
+): number {
+  let lowest = Infinity;
+  for (const b of boxes) {
+    if (b.visualOnly) continue;
+    if (
+      x + radius * 0.8 > b.min.x &&
+      x - radius * 0.8 < b.max.x &&
+      z + radius * 0.8 > b.min.z &&
+      z - radius * 0.8 < b.max.z
+    ) {
+      if (b.min.y >= y + 0.5 && b.min.y < lowest) {
+        lowest = b.min.y;
+      }
+    }
+  }
+  return lowest;
+}
+
+export interface MoveResult {
+  movedDist: number;
+  landedHard: boolean;
+}
+
+/**
+ * Advances Modern-Tactical player movement:
+ * - Shift = Sprint (weapon lowered, faster rotation, sprint-to-fire delay)
+ * - Alt/C = Silent Walk (quiet footsteps, crisp aim)
+ * - Ctrl = Crouch (lower height & tighter aim)
+ * - Q/E = Tactical Lean (smooth camera + hitbox offset)
+ * - Smooth step-up across all 4 staircases & crates
+ */
+export function movePlayer(
+  map: MapDefinition,
+  player: PlayerState,
+  input: PlayerInput,
+  weaponStats: EffectiveWeaponStats,
+  dt: number,
+  frozen: boolean
+): MoveResult {
+  // Always allow looking & lean/ADS updates smoothly even during freeze
+  player.yaw = input.yaw;
+  player.pitch = clamp(input.pitch, -1.48, 1.48);
+
+  // Smooth crouch transition (prevent uncrouching into low ceiling)
+  let targetCrouch = input.crouch ? 1 : 0;
+  if (targetCrouch === 0 && player.crouchAmount > 0.1) {
+    const ceilY = findCeilingY(
+      map.boxes,
+      player.pos.x,
+      player.pos.y,
+      player.pos.z,
+      MATCH_RULES.PLAYER_RADIUS
+    );
+    if (ceilY - player.pos.y < MATCH_RULES.PLAYER_HEIGHT_STAND + 0.05) {
+      targetCrouch = 1;
+    }
+  }
+  player.crouchAmount = lerp(player.crouchAmount, targetCrouch, Math.min(1, dt * 13));
+
+  // Smooth Q/E lean transition (blocked if wall immediately blocks head offset)
+  let targetLean: number = input.lean;
+  if (targetLean !== 0 && !player.isSprinting) {
+    const r = rightVector(player.yaw);
+    const eyeH = lerp(
+      MATCH_RULES.EYE_HEIGHT_STAND,
+      MATCH_RULES.EYE_HEIGHT_CROUCH,
+      player.crouchAmount
+    );
+    const probeX = player.pos.x + r.x * targetLean * (MATCH_RULES.LEAN_OFFSET_X + 0.2);
+    const probeZ = player.pos.z + r.z * targetLean * (MATCH_RULES.LEAN_OFFSET_X + 0.2);
+    if (
+      collidesHorizontally(
+        map.boxes,
+        probeX,
+        player.pos.y + eyeH - 0.45,
+        probeZ,
+        0.18,
+        0.5,
+        map.stairs
+      )
+    ) {
+      targetLean = targetLean * 0.25;
+    }
+  } else if (player.isSprinting) {
+    targetLean = 0;
+  }
+  player.leanAmount = lerp(player.leanAmount, targetLean, Math.min(1, dt * 14));
+
+  // ADS transition
+  const canAds =
+    !player.isSprinting &&
+    player.reloadTimer <= 0 &&
+    player.equipTimer <= 0 &&
+    (player.activeSlot === 1 || player.activeSlot === 2);
+  const targetAds = canAds && input.ads ? 1 : 0;
+  const adsRate = 1 / Math.max(0.06, weaponStats.adsTime);
+  if (player.adsAmount < targetAds) {
+    player.adsAmount = Math.min(targetAds, player.adsAmount + adsRate * dt);
+  } else if (player.adsAmount > targetAds) {
+    player.adsAmount = Math.max(targetAds, player.adsAmount - adsRate * 1.3 * dt);
+  }
+
+  if (frozen || player.isPlanting || player.isDefusing) {
+    player.vel.x = 0;
+    player.vel.z = 0;
+    player.isSprinting = false;
+    player.isWalking = false;
+    return { movedDist: 0, landedHard: false };
+  }
+
+  // Movement vector
+  let f = clamp(input.moveForward, -1, 1);
+  let rMove = clamp(input.moveRight, -1, 1);
+  const mag = Math.hypot(f, rMove);
+  if (mag > 1) {
+    f /= mag;
+    rMove /= mag;
+  }
+
+  const wantsSprint =
+    input.sprint &&
+    f > 0.35 &&
+    !input.crouch &&
+    !input.walk &&
+    !input.ads &&
+    !input.fire &&
+    player.onGround;
+
+  if (player.isSprinting && !wantsSprint) {
+    player.sprintToFireTimer = Math.max(
+      player.sprintToFireTimer,
+      weaponStats.sprintToFireTime
+    );
+  }
+  player.isSprinting = wantsSprint;
+  player.isWalking = !wantsSprint && (input.walk || player.crouchAmount > 0.45);
+
+  // Target horizontal speed
+  let speed = weaponStats.moveSpeed;
+  if (wantsSprint) {
+    speed = weaponStats.sprintSpeed;
+  } else if (player.crouchAmount > 0.5) {
+    speed *= 0.48;
+  } else if (input.walk) {
+    speed *= 0.54;
+  } else if (player.adsAmount > 0.35) {
+    speed *= 0.62;
+  }
+
+  const fwdX = -Math.sin(player.yaw);
+  const fwdZ = -Math.cos(player.yaw);
+  const rVec = rightVector(player.yaw);
+
+  const wishVx = (fwdX * f + rVec.x * rMove) * speed;
+  const wishVz = (fwdZ * f + rVec.z * rMove) * speed;
+
+  // Crisp tactical acceleration & quick counter-strafe stop
+  const accel = player.onGround ? 18 : 4.5;
+  player.vel.x = lerp(player.vel.x, wishVx, Math.min(1, dt * accel));
+  player.vel.z = lerp(player.vel.z, wishVz, Math.min(1, dt * accel));
+  if (mag < 0.05 && player.onGround && Math.hypot(player.vel.x, player.vel.z) < 0.08) {
+    player.vel.x = 0;
+    player.vel.z = 0;
+  }
+
+  // Jump
+  if (input.jump && player.onGround) {
+    player.vel.y = MATCH_RULES.JUMP_SPEED;
+    player.onGround = false;
+  }
+
+  // Gravity
+  player.vel.y -= MATCH_RULES.GRAVITY * dt;
+
+  const height = getPlayerHeight(player.crouchAmount);
+  const radius = MATCH_RULES.PLAYER_RADIUS;
+  const startX = player.pos.x;
+  const startZ = player.pos.z;
+
+  // Horizontal movement with smooth stair step-up AND downhill stair stickiness & wall sliding
+  const wasGroundedBeforeMove = player.onGround && !input.jump;
+  const tryMoveAxis = (nx: number, nz: number): boolean => {
+    const sup = findGroundSupport(map, nx, player.pos.y, nz, radius, 0.58);
+    let stepY = player.pos.y;
+    if (sup && wasGroundedBeforeMove) {
+      if (sup.groundY > player.pos.y) {
+        stepY = sup.groundY;
+      } else if (sup.groundY >= player.pos.y - 0.48) {
+        // Follow descending stairs smoothly without breaking onGround or sprinting!
+        stepY = sup.groundY;
+      }
+    }
+    if (!collidesHorizontally(map.boxes, nx, stepY, nz, radius, height, map.stairs)) {
+      player.pos.x = nx;
+      player.pos.z = nz;
+      if (wasGroundedBeforeMove && Math.abs(stepY - player.pos.y) > 1e-4) {
+        player.pos.y = stepY;
+      }
+      return true;
+    }
+    return false;
+  };
+
+  const nextX = player.pos.x + player.vel.x * dt;
+  if (!tryMoveAxis(nextX, player.pos.z)) {
+    player.vel.x = 0;
+  }
+  const nextZ = player.pos.z + player.vel.z * dt;
+  if (!tryMoveAxis(player.pos.x, nextZ)) {
+    player.vel.z = 0;
+  }
+
+  // Vertical integration + ground snap
+  let landedHard = false;
+  const prevVy = player.vel.y;
+  const nextY = player.pos.y + player.vel.y * dt;
+
+  // Ceiling check when jumping up
+  if (player.vel.y > 0) {
+    const ceilY = findCeilingY(map.boxes, player.pos.x, player.pos.y, player.pos.z, radius);
+    if (nextY + height > ceilY) {
+      player.pos.y = Math.max(player.pos.y, ceilY - height - 0.01);
+      player.vel.y = 0;
+    } else {
+      player.pos.y = nextY;
+    }
+    player.onGround = false;
+  } else {
+    const sup = findGroundSupport(
+      map,
+      player.pos.x,
+      player.pos.y,
+      player.pos.z,
+      radius,
+      player.onGround ? 0.52 : 0.12
+    );
+    if (sup && nextY <= sup.groundY + (player.onGround ? 0.48 : 0.04)) {
+      if (!player.onGround && prevVy < -8.5) {
+        landedHard = true;
+      }
+      player.pos.y = sup.groundY;
+      player.vel.y = 0;
+      player.onGround = true;
+      player.surface = sup.surface;
+    } else {
+      player.pos.y = Math.max(-5, nextY);
+      player.onGround = false;
+    }
+  }
+
+  // Clamp to map bounds safely
+  player.pos.x = clamp(player.pos.x, map.bounds.minX + radius, map.bounds.maxX - radius);
+  player.pos.z = clamp(player.pos.z, map.bounds.minZ + radius, map.bounds.maxZ - radius);
+
+  const movedDist = Math.hypot(player.pos.x - startX, player.pos.z - startZ);
+  return { movedDist, landedHard };
+}

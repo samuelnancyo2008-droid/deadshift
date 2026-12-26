@@ -1,0 +1,398 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeEffectiveWeaponStats,
+  createWerk04Map,
+  expandStairsToBoxes,
+  findWaypointPath,
+  getPlayerEyePosition,
+  hasLineOfSight,
+  MATCH_RULES,
+  MatchSimulation,
+  movePlayer,
+  raycastAABB,
+  vec3Len,
+  vec3Norm,
+  vec3Sub,
+  type PlayerInput,
+} from '@deadshift/shared';
+
+function idleInput(overrides: Partial<PlayerInput> = {}): PlayerInput {
+  return {
+    moveForward: 0,
+    moveRight: 0,
+    yaw: 0,
+    pitch: 0,
+    sprint: false,
+    walk: false,
+    crouch: false,
+    jump: false,
+    lean: 0,
+    fire: false,
+    fireJustPressed: false,
+    ads: false,
+    reload: false,
+    interact: false,
+    slot: 1,
+    seq: 1,
+    ...overrides,
+  };
+}
+
+describe('DEADSHIFT WERK 04 Map, Hardcore Bomb/Defuse Rules & Tactical Bot AI', () => {
+  it('connects Attack Spawn to both Site A (1. OG) and Site B (EG) via multi-floor stair waypoints', () => {
+    const map = createWerk04Map();
+    expect(map.stairs.length).toBeGreaterThanOrEqual(4);
+    expect(map.bombsites.find((s) => s.id === 'A')?.floor).toBe(1);
+    expect(map.bombsites.find((s) => s.id === 'B')?.floor).toBe(0);
+
+    const pathToA = findWaypointPath(map, 'atk_mid', 'site_a_c');
+    const pathToB = findWaypointPath(map, 'atk_mid', 'site_b_c');
+    const pathDefToA = findWaypointPath(map, 'def_mid', 'site_a_c');
+
+    expect(pathToA.length).toBeGreaterThan(2);
+    expect(pathToB.length).toBeGreaterThan(2);
+    expect(pathDefToA.length).toBeGreaterThan(2);
+  });
+
+  it('enforces freeze-time loadout window, Q/E lean eye offset, and hardcore Friendly Fire', () => {
+    const sim = new MatchSimulation({
+      mode: 'bomb_defuse',
+      botDifficulty: 'tactician',
+      humans: [
+        { id: 'h1', name: 'Alpha', team: 'attack' },
+        { id: 'h2', name: 'Bravo', team: 'attack' },
+      ],
+      fillWithBots: true,
+      seed: 101,
+    });
+
+    // 3v3 total players filled with bots
+    expect(sim.players.length).toBe(6);
+    expect(sim.phase).toBe('freeze');
+
+    // Loadout change allowed in freeze-time
+    expect(sim.updateLoadout('h1', { primary: 'marksman' })).toBe(true);
+
+    // Advance past freeze-time into live phase
+    for (let i = 0; i < 60 * 9; i++) {
+      sim.step(1 / 60);
+      if (sim.phase === 'live') break;
+    }
+    expect(sim.phase).toBe('live');
+    expect(sim.updateLoadout('h1', { primary: 'vector9' })).toBe(false);
+
+    // Test Q/E Tactical Lean shifts eye position laterally
+    const h1 = sim.players.find((p) => p.id === 'h1')!;
+    const h2 = sim.players.find((p) => p.id === 'h2')!;
+    h1.pos = { x: 0, y: 0, z: 20 };
+    h1.yaw = 0;
+    const eyeCenter = getPlayerEyePosition(h1);
+    sim.setPlayerInput('h1', idleInput({ lean: 1 }));
+    for (let i = 0; i < 20; i++) sim.step(1 / 60);
+    const eyeLeanRight = getPlayerEyePosition(h1);
+    expect(eyeLeanRight.x).toBeGreaterThan(eyeCenter.x + 0.25);
+
+    // Hardcore Friendly Fire: h1 shoots teammate h2 directly in front -> reduced damage (35%)
+    h1.pos = { x: 0, y: 0, z: 20 };
+    h1.leanAmount = 0;
+    h1.yaw = 0;
+    h1.pitch = 0;
+    h1.adsAmount = 1;
+    h1.fireCooldown = 0;
+    h2.pos = { x: 0, y: 0, z: 16 };
+    h2.hp = 100;
+    sim.setPlayerInput(
+      'h1',
+      idleInput({ yaw: 0, pitch: -0.04, ads: true, fire: true, fireJustPressed: true })
+    );
+    sim.step(1 / 60);
+    expect(h2.hp).toBeLessThan(100);
+    expect(h2.hp).toBeGreaterThan(40); // Reduced FF, not full 160 HS instant kill!
+  });
+
+  it('requires unbroken 5.0s defuse (no checkpoint!) and supports Solo Bot Takeover', () => {
+    const sim = new MatchSimulation({
+      mode: 'bomb_defuse',
+      botDifficulty: 'tactician',
+      humans: [{ id: 'solo', name: 'Player', team: 'defense' }],
+      fillWithBots: true,
+      seed: 77,
+    });
+
+    // Skip freeze
+    sim.phase = 'live';
+    sim.phaseTimer = 90;
+
+    // Manually plant bomb on Site B
+    const siteB = sim.map.bombsites.find((s) => s.id === 'B')!;
+    sim.bomb.status = 'planted';
+    sim.bomb.site = 'B';
+    sim.bomb.pos = { ...siteB.center };
+    sim.bomb.fuseTimer = MATCH_RULES.BOMB_FUSE_TIME;
+    sim.phase = 'bomb_planted';
+
+    const defHuman = sim.players.find((p) => p.id === 'solo')!;
+    defHuman.pos = { ...siteB.center };
+
+    // Hold F for 2.5s (50%)
+    for (let i = 0; i < 150; i++) {
+      sim.setPlayerInput('solo', idleInput({ interact: true }));
+      sim.step(1 / 60);
+    }
+    expect(sim.bomb.defuseProgress).toBeGreaterThan(0.45);
+    expect(sim.bomb.status).toBe('planted');
+
+    // Release F for 1 tick -> Hardcore rule resets defuse progress to 0 (NO checkpoint!)
+    sim.setPlayerInput('solo', idleInput({ interact: false }));
+    sim.step(1 / 60);
+    expect(sim.bomb.defuseProgress).toBe(0);
+
+    // Solo Bot Takeover: kill human, press takeover -> human becomes alive at bot's position!
+    defHuman.alive = false;
+    defHuman.hp = 0;
+    const aliveBotsBefore = sim.players.filter(
+      (p) => p.isBot && p.alive && p.team === 'defense'
+    ).length;
+    expect(aliveBotsBefore).toBeGreaterThan(0);
+
+    const ok = sim.takeoverBot('solo');
+    expect(ok).toBe(true);
+    expect(defHuman.alive).toBe(true);
+    expect(defHuman.hp).toBeGreaterThan(0);
+    const aliveBotsAfter = sim.players.filter(
+      (p) => p.isBot && p.alive && p.team === 'defense'
+    ).length;
+    expect(aliveBotsAfter).toBe(aliveBotsBefore - 1);
+  });
+
+  it('blocks bot & player line-of-sight cleanly through active Smoke Clouds', () => {
+    const map = createWerk04Map();
+    const allBoxes = [...map.boxes, ...expandStairsToBoxes(map.stairs)];
+    const a = { x: 0, y: 1.5, z: 21 };
+    const b = { x: 0, y: 1.5, z: 14 };
+    expect(hasLineOfSight(allBoxes, a, b, [])).toBe(true);
+
+    const smoke = {
+      id: 'sm1',
+      pos: { x: 0, y: 1.2, z: 17.5 },
+      radius: 4.1,
+      remaining: 10,
+      maxDuration: 14,
+    };
+    expect(hasLineOfSight(allBoxes, a, b, [smoke])).toBe(false);
+  });
+
+  it('keeps every single WERK 04 bot waypoint edge clear of solid map boxes', () => {
+    const map = createWerk04Map();
+    const byId = new Map(map.waypoints.map((w) => [w.id, w]));
+    const blockedEdges: string[] = [];
+
+    for (const a of map.waypoints) {
+      for (const nId of a.neighbors) {
+        if (a.id >= nId) continue;
+        const b = byId.get(nId)!;
+        const p1 = { x: a.pos.x, y: a.pos.y + 0.9, z: a.pos.z };
+        const p2 = { x: b.pos.x, y: b.pos.y + 0.9, z: b.pos.z };
+        const diff = vec3Sub(p2, p1);
+        const dist = vec3Len(diff);
+        const dir = vec3Norm(diff);
+        for (const bx of map.boxes) {
+          if (bx.visualOnly || bx.tag === 'floor') continue;
+          const hit = raycastAABB(p1, dir, dist - 0.05, bx);
+          if (hit) {
+            blockedEdges.push(`${a.id} -> ${b.id} blocked by ${bx.id}`);
+          }
+        }
+      }
+    }
+    expect(blockedEdges).toEqual([]);
+  });
+
+  it('blocks sideways movement through staircases while keeping downhill stair sprinting grounded', () => {
+    const sim = new MatchSimulation({
+      mode: 'bomb_defuse',
+      botDifficulty: 'tactician',
+      humans: [{ id: 'runner', name: 'Runner', team: 'attack' }],
+      fillWithBots: false,
+      seed: 12,
+    });
+    const p = sim.players[0];
+    const wStats = computeEffectiveWeaponStats('vector9');
+
+    // 1. Walking sideways from ground (X=-3.2, Y=0, Z=0) into Central Atrium Stair (minX=-2.4, height ~2.55m) must collide!
+    p.pos = { x: -3.2, y: 0, z: 0 };
+    p.onGround = true;
+    for (let i = 0; i < 40; i++) {
+      movePlayer(
+        sim.map,
+        p,
+        idleInput({ yaw: -Math.PI / 2, moveForward: 1 }),
+        wStats,
+        1 / 60,
+        false
+      );
+    }
+    expect(p.pos.x).toBeLessThan(-2.4);
+
+    // 2. Sprinting downhill from top of Central Atrium Stair (Y=4.4, Z=-4.2) toward +Z (yaw = PI) stays grounded & sprinting!
+    p.pos = { x: 0, y: 4.4, z: -4.2 };
+    p.vel = { x: 0, y: 0, z: 0 };
+    p.onGround = true;
+    p.sprintToFireTimer = 0;
+    for (let i = 0; i < 90; i++) {
+      movePlayer(
+        sim.map,
+        p,
+        idleInput({ yaw: Math.PI, moveForward: 1, sprint: true }),
+        wStats,
+        1 / 60,
+        false
+      );
+      expect(p.onGround).toBe(true);
+      expect(p.isSprinting).toBe(true);
+    }
+    expect(p.pos.y).toBeLessThan(2.5);
+    expect(p.sprintToFireTimer).toBe(0);
+  });
+
+  it('restores human loadout on next round after Bot Takeover, avoids double deaths, and drops mid-air bomb to floor', () => {
+    const sim = new MatchSimulation({
+      mode: 'bomb_defuse',
+      botDifficulty: 'tactician',
+      humans: [
+        {
+          id: 'human_atk',
+          name: 'Hero',
+          team: 'attack',
+          loadout: {
+            primary: 'longshot',
+            primaryAttachments: {
+              muzzle: 'suppressor',
+              optic: 'tactical_2x',
+              underbarrel: 'none',
+              magazine: 'extended',
+            },
+            secondary: 'magnum',
+            secondaryAttachments: {
+              muzzle: 'none',
+              optic: 'red_dot',
+              underbarrel: 'none',
+              magazine: 'standard',
+            },
+            grenades: ['molotov', 'he'],
+          },
+        },
+      ],
+      fillWithBots: true,
+      seed: 99,
+    });
+    sim.phase = 'live';
+    const human = sim.players.find((p) => p.id === 'human_atk')!;
+    expect(human.hasBomb).toBe(true);
+
+    // Carrier dies mid-air at Y=2.4 -> bomb must settle down to Y=0 floor!
+    human.pos = { x: 0, y: 2.4, z: 18 };
+    const enemy = sim.players.find((p) => p.team === 'defense')!;
+    enemy.pos = { x: 0, y: 2.4, z: 15 };
+    enemy.yaw = Math.PI;
+    sim.setPlayerInput(
+      enemy.id,
+      idleInput({ yaw: Math.PI, fire: true, fireJustPressed: true })
+    );
+    // Force lethal hit on human by shooting until dead
+    human.hp = 10;
+    for (let i = 0; i < 15 && human.alive; i++) {
+      enemy.isBot = false;
+      sim.setPlayerInput(
+        enemy.id,
+        idleInput({ yaw: Math.PI, pitch: 0, ads: true, fire: true, fireJustPressed: true })
+      );
+      sim.step(1 / 60);
+    }
+    enemy.isBot = true;
+    expect(human.alive).toBe(false);
+    expect(human.deaths).toBe(1);
+    expect(sim.bomb.status).toBe('dropped');
+    expect(sim.bomb.pos.y).toBeCloseTo(0, 2);
+
+    // Take over teammate bot (which has non-longshot gear)
+    expect(sim.takeoverBot('human_atk')).toBe(true);
+    expect(human.alive).toBe(true);
+
+    // If human dies again while controlling the bot, human.deaths stays 1 (bot gets the death)
+    human.pos = { x: 0, y: 0, z: -13 };
+    sim.bomb.status = 'planted';
+    sim.bomb.pos = { x: 0, y: 0, z: -13 };
+    sim.bomb.fuseTimer = 0.01;
+    sim.phase = 'bomb_planted';
+    sim.step(0.05);
+    expect(human.deaths).toBe(1);
+
+    // Start next round -> human's custom AX-50 Longshot + Magnum loadout is restored!
+    sim.startRound(2);
+    expect(human.loadout.primary).toBe('longshot');
+    expect(human.loadout.secondary).toBe('magnum');
+    expect(human.loadout.grenades).toEqual(['molotov', 'he']);
+  });
+
+  it('spawns with 150 HP + 50 Armor, survives 3-shot AR body burst, and emits player_damage breakdown', () => {
+    const sim = new MatchSimulation({
+      mode: 'bomb_defuse',
+      botDifficulty: 'tactician',
+      humans: [
+        { id: 'atk1', name: 'Striker', team: 'attack' },
+        { id: 'def1', name: 'Defender', team: 'defense' },
+      ],
+      fillWithBots: false,
+      seed: 202,
+    });
+    sim.phase = 'live';
+    const atk = sim.players.find((p) => p.id === 'atk1')!;
+    const def = sim.players.find((p) => p.id === 'def1')!;
+    expect(atk.hp).toBe(150);
+    expect(atk.armor).toBe(50);
+    expect(def.hp).toBe(150);
+    expect(def.armor).toBe(50);
+
+    // Position 3.5m apart in open South Courtyard (south of barr_s_mid), aim cleanly at torso
+    atk.pos = { x: 0, y: 0, z: 21 };
+    atk.yaw = 0;
+    atk.pitch = -0.1;
+    atk.adsAmount = 1;
+    def.pos = { x: 0, y: 0, z: 17.5 };
+    def.yaw = Math.PI;
+
+    let damageEvents = 0;
+    let totalArmorDmg = 0;
+    let totalHpDmg = 0;
+
+    // Fire 3 K-47 shots cleanly spaced past fireCooldown
+    for (let shot = 0; shot < 3; shot++) {
+      atk.fireCooldown = 0;
+      atk.recoilPitch = 0;
+      atk.recoilYaw = 0;
+      sim.setPlayerInput(
+        'atk1',
+        idleInput({ yaw: 0, pitch: -0.1, ads: true, fire: true, fireJustPressed: true })
+      );
+      const snap = sim.step(1 / 60);
+      for (const ev of snap.events) {
+        if (ev.type === 'player_damage' && ev.victimId === 'def1') {
+          damageEvents++;
+          totalArmorDmg += ev.armorDamage;
+          totalHpDmg += ev.damage;
+          expect(ev.attackerPos).toBeTruthy();
+          expect(ev.totalDamage).toBe(ev.damage + ev.armorDamage);
+        }
+      }
+    }
+
+    expect(damageEvents).toBe(3);
+    expect(totalArmorDmg).toBeGreaterThan(0);
+    expect(totalHpDmg).toBeGreaterThan(0);
+    // Defender survives a 3-shot AR body burst cleanly (no instant melt!)
+    expect(def.alive).toBe(true);
+    expect(def.hp).toBeGreaterThan(80);
+    expect(def.armor).toBeLessThan(50);
+  });
+});

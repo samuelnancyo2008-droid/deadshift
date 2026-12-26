@@ -1,0 +1,12 @@
+node_modules
+**/node_modules
+dist
+**/dist
+.git
+.gitignore
+*.log
+tests
+vitest.config.ts
+DEPLOY.md
+README.md
+.DS_Store
