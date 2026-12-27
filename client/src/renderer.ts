@@ -522,12 +522,12 @@ export class DeadshiftRenderer {
     this.muzzleFlashLight.position.set(0.14, -0.06, -0.82);
     this.camera.add(this.muzzleFlashLight);
 
-    // Dedicated short-range Viewmodel PBR Rim & Key-Fill Rig (illuminates ONLY the 0.36x first-person weapon, zero wall wash!)
-    this.vmKeyFillLight = new THREE.PointLight(0xfff1dc, 1.45, 1.05, 1.6);
+    // Subtle short-range Viewmodel PBR Rim & Key-Fill Rig (adds interior separation without overexposing outdoor daylight steel!)
+    this.vmKeyFillLight = new THREE.PointLight(0xfff1dc, 0.55, 1.0, 1.8);
     this.vmKeyFillLight.position.set(0.28, 0.22, -0.06);
     this.camera.add(this.vmKeyFillLight);
 
-    this.vmRimLight = new THREE.PointLight(0x7dd3fc, 1.15, 0.95, 1.6);
+    this.vmRimLight = new THREE.PointLight(0x7dd3fc, 0.42, 0.9, 1.8);
     this.vmRimLight.position.set(-0.26, 0.26, -0.18);
     this.camera.add(this.vmRimLight);
 
@@ -961,11 +961,11 @@ export class DeadshiftRenderer {
     this.menuPropsGroup = new THREE.Group();
     g.add(this.menuPropsGroup);
 
-    // 3. REALISTIC OVERHEAD INDUSTRIAL BUNKER STUDIO LIGHTING + SOFT VOLUMETRIC LIGHT CONES!
-    const hemi = new THREE.HemisphereLight(0x6e859c, 0x1a1e24, 0.72);
+    // 3. REALISTIC OVERHEAD INDUSTRIAL BUNKER STUDIO LIGHTING + FRONTAL OPERATOR FILL!
+    const hemi = new THREE.HemisphereLight(0x88a4be, 0x262c34, 1.15);
     g.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xf2e8d8, 2.35);
+    const keyLight = new THREE.DirectionalLight(0xf6ede0, 2.45);
     keyLight.position.set(3.2, 7.2, 5.4);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -977,13 +977,18 @@ export class DeadshiftRenderer {
     keyLight.shadow.normalBias = 0.035;
     g.add(keyLight);
 
-    // Warm Amber Bunker Rim Light (separates dark Black Ops stealth silhouettes crisply from background!)
-    const amberRim = new THREE.DirectionalLight(0xd98a3c, 1.45);
+    // Warm Amber Bunker Rim Light (separates tactical operator silhouettes crisply from bunker walls!)
+    const amberRim = new THREE.DirectionalLight(0xe09648, 1.55);
     amberRim.position.set(-4.2, 4.2, -5.2);
     g.add(amberRim);
 
-    const coolSideFill = new THREE.PointLight(0x7aa4c9, 10, 12);
-    coolSideFill.position.set(3.6, 3.2, 2.2);
+    // Dedicated Soft Frontal Hero Fill on the 3 Staging Pads so uniforms, vests & faces read crisply!
+    const heroFrontFill = new THREE.PointLight(0xe4effa, 9.5, 12);
+    heroFrontFill.position.set(0.0, 2.3, 3.2);
+    g.add(heroFrontFill);
+
+    const coolSideFill = new THREE.PointLight(0x8ab5d9, 8.5, 12);
+    coolSideFill.position.set(3.6, 3.0, 2.2);
     g.add(coolSideFill);
 
     // Overhead Industrial Lamp Fixtures + Subtle Volumetric Dust Cones
@@ -1000,7 +1005,7 @@ export class DeadshiftRenderer {
       g.add(fixture, tube, cone);
     }
 
-    // 4. DEDICATED STEEL ARMORY GUNSMITH WORKBENCH (at X = -5.2) + Gun-Rack Pegboard Backing!
+    // 4. DEDICATED STEEL ARMORY GUNSMITH WORKBENCH (at X = -5.2) + Machined Tactical Weapon Cradle Stand!
     const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 1.35), gunmetalTrim);
     tableTop.position.set(-5.2, 0.86, -0.4);
     tableTop.receiveShadow = true;
@@ -1020,16 +1025,60 @@ export class DeadshiftRenderer {
       leg.position.set(lx, 0.43, lz);
       g.add(leg);
     }
-    const pegWall = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 0.1), darkSteel);
+    const mattePegMat = new THREE.MeshStandardMaterial({
+      color: 0x161a20,
+      roughness: 0.95,
+      metalness: 0.06,
+    });
+    const pegWall = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 0.1), mattePegMat);
     pegWall.position.set(-5.2, 2.05, -1.45);
     g.add(tableTop, matPad, pegWall);
+
+    // Physical Machined-Steel Twin-Post V-Cradle Gun Stand resting firmly on the workbench mat (cradles weapon directly!)
+    const standBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.66, 0.026, 0.22),
+      gunmetalTrim
+    );
+    standBase.position.set(-5.2, 0.953, -0.4);
+    standBase.receiveShadow = true;
+    standBase.castShadow = true;
+    g.add(standBase);
+    for (const sx of [-5.42, -4.98]) {
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.014, 0.018, 0.22, 12),
+        darkSteel
+      );
+      post.position.set(sx, 1.075, -0.4);
+      post.castShadow = true;
+      const yokeBase = new THREE.Mesh(
+        new THREE.BoxGeometry(0.042, 0.018, 0.068),
+        this.mats.rubberMatte
+      );
+      yokeBase.position.set(sx, 1.185, -0.4);
+      const yokeL = new THREE.Mesh(
+        new THREE.BoxGeometry(0.036, 0.042, 0.014),
+        this.mats.rubberMatte
+      );
+      yokeL.position.set(sx, 1.208, -0.428);
+      yokeL.rotation.x = 0.22;
+      const yokeR = new THREE.Mesh(
+        new THREE.BoxGeometry(0.036, 0.042, 0.014),
+        this.mats.rubberMatte
+      );
+      yokeR.position.set(sx, 1.208, -0.372);
+      yokeR.rotation.x = -0.22;
+      g.add(post, yokeBase, yokeL, yokeR);
+    }
 
     this.menuGunsmithPivot.position.set(-5.2, 1.24, -0.4);
     g.add(this.menuGunsmithPivot);
 
-    const gsSpot = new THREE.PointLight(0xfff1dc, 16, 8);
-    gsSpot.position.set(-4.4, 2.5, 1.3);
-    g.add(gsSpot);
+    // Balanced dual studio key/rim lights for dark gunmetal clarity (zero white blowout or pegwall hotspot!)
+    const gsSpot = new THREE.PointLight(0xfff1dc, 8.2, 8);
+    gsSpot.position.set(-4.4, 2.4, 1.35);
+    const gsRim = new THREE.PointLight(0x94bddf, 4.2, 5.2);
+    gsRim.position.set(-5.85, 1.95, 0.25);
+    g.add(gsSpot, gsRim);
 
     this.menuDustPoints = this.createDustParticles(180, {
       minX: -7.5,
@@ -1100,7 +1149,8 @@ export class DeadshiftRenderer {
       if (this.assets.ammoBox) {
         const a1 = this.assets.ammoBox.clone();
         a1.scale.setScalar(1.85);
-        a1.position.set(1.68, 0, -0.82);
+        // Placed cleanly beside rear crates, completely clear of right companion operator's boots/pedestal!
+        a1.position.set(2.62, 0, -1.65);
         a1.rotation.y = 0.42;
         const a2 = this.assets.ammoBox.clone();
         a2.scale.setScalar(1.75);
@@ -1197,34 +1247,49 @@ export class DeadshiftRenderer {
         team: this.menuHeroTeam,
         assets: this.assets,
       });
-      // Center & scale weapon cleanly so suppressor-to-buttstock fits comfortably between side panels even at 1280px!
-      const isLongSniper = gunsmithSlot === 1 && loadout.primary === 'longshot';
-      const isCompactSmg = gunsmithSlot === 1 && loadout.primary === 'vector9';
-      const scale =
-        gunsmithSlot === 2
-          ? 2.15
-          : gunsmithSlot >= 4
-            ? 2.8
-            : isLongSniper
-              ? 0.94
-              : isCompactSmg
-                ? 1.24
-                : 1.08;
-      this.menuGunsmithModel.root.scale.setScalar(scale);
-      const centerShiftX =
+      // Rotate broadside toward camera (X-axis = weapon length), then auto-center & auto-fit via exact Box3 bounds!
+      const wmRoot = this.menuGunsmithModel.root;
+      wmRoot.rotation.y = Math.PI / 2;
+      // Exclude long laser beam ray from bounding-box calculation so weapon stays perfectly centered!
+      const prevLaserVis = this.menuGunsmithModel.laserBeam?.visible ?? false;
+      if (this.menuGunsmithModel.laserBeam) {
+        this.menuGunsmithModel.laserBeam.visible = false;
+      }
+      wmRoot.updateMatrixWorld(true);
+      const rawBox = new THREE.Box3().setFromObject(wmRoot);
+      if (this.menuGunsmithModel.laserBeam) {
+        this.menuGunsmithModel.laserBeam.visible = prevLaserVis;
+      }
+      const rawSize = rawBox.getSize(new THREE.Vector3());
+      const rawCenter = rawBox.getCenter(new THREE.Vector3());
+
+      // Guaranteed safe-frame fit between left & right Armory UI panels even on 1280px displays!
+      let scale = 1.0;
+      if (gunsmithSlot === 1) {
+        const fitW = 0.88 / Math.max(rawSize.x, 0.25);
+        const fitH = 0.4 / Math.max(rawSize.y, 0.14);
+        scale = Math.max(0.68, Math.min(1.22, Math.min(fitW, fitH)));
+      } else if (gunsmithSlot === 2) {
+        const fitW = 0.48 / Math.max(rawSize.x, 0.18);
+        const fitH = 0.3 / Math.max(rawSize.y, 0.12);
+        scale = Math.max(1.12, Math.min(1.52, Math.min(fitW, fitH)));
+      } else {
+        const fitH = 0.34 / Math.max(rawSize.y, 0.1);
+        scale = Math.max(1.4, Math.min(2.4, fitH));
+      }
+
+      wmRoot.scale.setScalar(scale);
+      // Center horizontally & seat weapon snugly right into the padded rubber V-yokes (pivot Y=1.24, yokes seat Y=1.195)!
+      const seatedY =
         gunsmithSlot === 1
-          ? isLongSniper
-            ? 0.14
-            : isCompactSmg
-              ? 0.14
-              : 0.24
-          : gunsmithSlot === 2
-            ? 0.06
-            : 0;
-      this.menuGunsmithModel.root.position.set(centerShiftX, 0, 0);
-      // Rotate broadside toward camera (X-axis = barrel length)
-      this.menuGunsmithModel.root.rotation.y = Math.PI / 2;
-      this.menuGunsmithPivot.add(this.menuGunsmithModel.root);
+          ? -rawCenter.y * scale - 0.015
+          : -rawBox.min.y * scale - 0.05;
+      wmRoot.position.set(
+        -rawCenter.x * scale,
+        seatedY,
+        -rawCenter.z * scale
+      );
+      this.menuGunsmithPivot.add(wmRoot);
     }
   }
 
@@ -1293,12 +1358,12 @@ export class DeadshiftRenderer {
     }
   }
 
-  /** Returns 2D projected screen coordinates right above each of the 3 Fortnite Squad Podiums! */
+  /** Returns 2D projected screen coordinates cleanly above each operator's FAST helmet & NVGs! */
   public getSquadPodiumScreenPositions(): Array<{ x: number; y: number; visible: boolean }> {
     return this.podiumCoords.map((p, idx) =>
       this.projectToScreen({
         x: p.x,
-        y: p.y + (idx === 0 ? 1.92 : 1.88),
+        y: p.y + (idx === 0 ? 2.24 : 2.18),
         z: p.z,
       })
     );
@@ -1342,13 +1407,13 @@ export class DeadshiftRenderer {
       }
     }
 
-    // Smooth interactive rotation + attachment swap spring on Gunsmith Workbench
+    // Smooth interactive rotation + attachment swap spring grounded firmly on the Armory stand
     this.menuGunsmithSwapPunch = Math.max(0, this.menuGunsmithSwapPunch - dt * 4.5);
-    const punchScale = 1 + Math.sin(this.menuGunsmithSwapPunch * Math.PI) * 0.06;
+    const punchScale = 1 + Math.sin(this.menuGunsmithSwapPunch * Math.PI) * 0.05;
     this.menuGunsmithPivot.scale.setScalar(punchScale);
-    this.menuGunsmithPivot.rotation.y = this.menuGunsmithYaw + Math.sin(t * 0.4) * 0.04;
+    this.menuGunsmithPivot.rotation.y = this.menuGunsmithYaw + Math.sin(t * 0.32) * 0.024;
     this.menuGunsmithPivot.rotation.x = this.menuGunsmithPitch;
-    this.menuGunsmithPivot.position.y = 1.25 + Math.sin(t * 1.3) * 0.012;
+    this.menuGunsmithPivot.position.y = 1.24;
 
     // Smooth camera transitions between Fortnite 3-Podium Squad Stage / 3D Locker / Career
     let targetPos: THREE.Vector3;
@@ -2436,7 +2501,7 @@ export class DeadshiftRenderer {
 
       const usesScopeOverlay =
         viewer.activeSlot <= 2 && wStats.opticType === 'tactical_2x';
-      const hideForScopeOverlay = Boolean(usesScopeOverlay && viewer.adsAmount > 0.72);
+      const hideForScopeOverlay = Boolean(usesScopeOverlay && viewer.adsAmount > 0.58);
       this.viewmodelRoot.visible = viewer.alive && !hideForScopeOverlay;
 
       const aimDir = aimDirection(
@@ -2525,7 +2590,7 @@ export class DeadshiftRenderer {
 
         const opticY = vm.opticCenterY ?? 0.068;
         const adsY = -opticY;
-        const adsZ = wStats.opticType === 'tactical_2x' ? -0.27 : -0.29;
+        const adsZ = wStats.opticType === 'tactical_2x' ? -0.3 : -0.29;
         const hipBlend = Math.max(0, 1 - viewer.adsAmount);
         // Zero sway/bob/breathing offset at full ADS (adsAmount = 1) so 3D reticle matches exact shot center!
         const adsStabilize = hipBlend * hipBlend;

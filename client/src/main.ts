@@ -3072,11 +3072,11 @@ class DeadshiftApp {
         viewer.alive && viewer.activeSlot <= 2 && wStats.opticType === 'tactical_2x';
       $('sniper-scope').classList.toggle(
         'hidden',
-        !(usesScopeOverlay && wStats.isSniper && viewer.adsAmount > 0.72)
+        !(usesScopeOverlay && wStats.isSniper && viewer.adsAmount > 0.58)
       );
       $('tactical-scope').classList.toggle(
         'hidden',
-        !(usesScopeOverlay && !wStats.isSniper && viewer.adsAmount > 0.72)
+        !(usesScopeOverlay && !wStats.isSniper && viewer.adsAmount > 0.58)
       );
 
       if (this.profile.crosshair.dynamic) {

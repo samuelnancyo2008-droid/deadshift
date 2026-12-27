@@ -38,6 +38,10 @@ export interface BuiltWeaponModel {
   /** Live red laser beam mesh (null if laser not mounted) */
   laserBeam: THREE.Mesh | null;
   laserOrigin: THREE.Vector3 | null;
+  /** Exact weapon-local right-hand pistol grip & left-hand forend support anchors for 3rd-person IK */
+  gripPos: THREE.Vector3;
+  supportPos: THREE.Vector3;
+  isTwoHanded: boolean;
   /** First-person arms & 5-finger gloved hands group (only built when includeHands=true) */
   handsGroup: THREE.Group | null;
   leftHandGroup: THREE.Group | null;
@@ -123,6 +127,69 @@ export function buildDetailedWeapon(params: {
   let gripZ = 0.14;
   let ejectPort = new THREE.Vector3(0.036, 0.028, -0.02);
 
+  /** Calibrates PBR material clones on GLB weapons & attachments so matte steel/polymer never blows out to white chrome */
+  const calibrateGlbMaterials = (
+    targetRoot: THREE.Object3D,
+    profile: 'dark_gunmetal' | 'dark_pistol' | 'standard_weapon' | 'suppressor_dark' | 'grip_polymer'
+  ) => {
+    targetRoot.traverse((ch) => {
+      if (!(ch instanceof THREE.Mesh) || !ch.material) return;
+      const origList = Array.isArray(ch.material) ? ch.material : [ch.material];
+      const nextList = origList.map((rawMat) => {
+        if (!(rawMat instanceof THREE.MeshStandardMaterial)) return rawMat;
+        const m = rawMat.clone();
+        const lower = (m.name || ch.name || '').toLowerCase();
+        if (lower.includes('sight_bead') || lower.includes('laser_glass') || lower.includes('bore')) {
+          m.envMapIntensity = 0.7;
+          return m;
+        }
+        if (profile === 'dark_gunmetal') {
+          // smg.glb & battle_rifle.glb ship with omitted/1.0 metallic+roughness -> clamp to rich dark parkerized steel!
+          m.color.multiplyScalar(0.44);
+          m.metalness = Math.min(m.metalness, 0.5);
+          m.roughness = Math.max(0.5, Math.min(0.76, m.roughness * 0.66));
+          m.envMapIntensity = 0.65;
+        } else if (profile === 'dark_pistol') {
+          // Service Pistol photogrammetry: retain crisp tactical matte blued slide in bright daylight!
+          m.color.multiplyScalar(0.68);
+          m.metalness = Math.min(m.metalness, 0.58);
+          m.roughness = Math.max(0.44, Math.min(0.82, m.roughness));
+          m.envMapIntensity = 0.68;
+        } else if (profile === 'suppressor_dark') {
+          if (lower.includes('metal') || lower.includes('nickel')) {
+            m.color.setHex(lower.includes('nickel') ? 0x484f58 : 0x2f353d);
+            m.metalness = 0.52;
+            m.roughness = 0.58;
+            m.envMapIntensity = 0.62;
+          } else {
+            m.color.setHex(0x20242a);
+            m.metalness = 0.14;
+            m.roughness = 0.78;
+            m.envMapIntensity = 0.45;
+          }
+        } else if (profile === 'grip_polymer') {
+          if (lower.includes('polymer') || lower.includes('dark')) {
+            m.color.setHex(0x23272d);
+            m.metalness = 0.08;
+            m.roughness = 0.8;
+            m.envMapIntensity = 0.46;
+          } else {
+            m.color.setHex(lower.includes('nickel') ? 0x48505a : 0x313740);
+            m.metalness = 0.48;
+            m.roughness = 0.58;
+            m.envMapIntensity = 0.58;
+          }
+        } else {
+          // Standard photogrammetry & 2K PBR weapons (AK, R870, Revolver, Bolt Rifle)
+          m.envMapIntensity = 0.74;
+          m.roughness = Math.max(0.38, Math.min(0.86, m.roughness));
+        }
+        return m;
+      });
+      ch.material = Array.isArray(ch.material) ? nextList : nextList[0];
+    });
+  };
+
   /** Mounts a grip-origin (-Z muzzle) 2K PBR weapon GLB cleanly with iron-sight replacement, detachable mag & bolt/pump/cylinder animation */
   const mountNormalizedWeaponGlb = (
     sourceScene: THREE.Group,
@@ -133,6 +200,7 @@ export function buildDetailedWeapon(params: {
       magazineNodeName?: string;
       frontTritium?: [number, number, number];
       rearTritium?: [number, number, number];
+      materialProfile?: 'dark_gunmetal' | 'standard_weapon';
     }
   ) => {
     usingRealGlbWeapon = true;
@@ -163,20 +231,7 @@ export function buildDetailedWeapon(params: {
       magazineBasePos = mObj.position.clone();
     }
 
-    // Enhance Real-Steel PBR Micro-Finish on loaded 2K weapon meshes!
-    glbClone.traverse((ch) => {
-      if (ch instanceof THREE.Mesh && ch.material) {
-        const matsList = Array.isArray(ch.material) ? ch.material : [ch.material];
-        for (const m of matsList) {
-          if (m instanceof THREE.MeshStandardMaterial) {
-            m.envMapIntensity = Math.max(m.envMapIntensity || 1.0, 1.38);
-            if (m.metalness > 0.45) {
-              m.roughness = Math.max(0.18, Math.min(0.46, m.roughness));
-            }
-          }
-        }
-      }
-    });
+    calibrateGlbMaterials(glbClone, opts.materialProfile ?? 'standard_weapon');
 
     root.add(glbClone);
 
@@ -344,6 +399,7 @@ export function buildDetailedWeapon(params: {
         }
       });
       pistolHolder.add(gltfClone);
+      calibrateGlbMaterials(pistolHolder, 'dark_pistol');
       root.add(pistolHolder);
 
       // Flush top slide anchor for optics (sits cleanly on slide top Y=0.063, Z=-0.095..+0.055)
@@ -554,13 +610,17 @@ export function buildDetailedWeapon(params: {
         }
       });
       rifleHolder.add(gltfClone);
+      calibrateGlbMaterials(rifleHolder, 'standard_weapon');
       root.add(rifleHolder);
 
       barrelEndZ = -0.722;
       barrelY = 0.036;
       topRailY = 0.054;
-      underRailY = -0.022;
-      underRailZ = -0.34;
+      // Measured exact wooden forend bottom at Z=-0.26 is Y=+0.0005 -> flush zero-gap under-rail mount!
+      underRailY = 0.003;
+      underRailZ = -0.26;
+      sideMountPos = new THREE.Vector3(0.015, 0.025, -0.26);
+      supportHandYOverride = -0.006;
       // Flush top CNC Picatinny optics bridge on receiver
       addPicatinnyRail(root, 0, topRailY - 0.002, -0.04, 0.28, 0.022, mats.parkerizedSteel, true);
       if (gltfBolt) {
@@ -694,17 +754,17 @@ export function buildDetailedWeapon(params: {
       barrelEndZ -= 0.088;
     }
   } else if (isSmg && assets?.smg) {
-    // REAL 2K PBR HIGH-POLY MP5 SUBMACHINE GUN GLB (smg.glb — split bolt, magazine & worn steel!)
+    // REAL 2K PBR HIGH-POLY MP5 SUBMACHINE GUN GLB (smg.glb — calibrated dark parkerized gunmetal!)
     barrelEndZ = -0.387;
     barrelY = 0.0345;
     topRailY = 0.114;
     opticMountZ = -0.078;
     glbIronSightY = 0.138;
-    underRailY = 0.035;
+    underRailY = 0.024;
     underRailZ = -0.255;
     sideMountPos = new THREE.Vector3(0.023, 0.049, -0.183);
     gripZ = 0.005;
-    supportHandYOverride = 0.022;
+    supportHandYOverride = 0.016;
     ejectPort = new THREE.Vector3(0.026, 0.078, -0.085);
 
     mountNormalizedWeaponGlb(assets.smg, {
@@ -713,6 +773,7 @@ export function buildDetailedWeapon(params: {
       magazineNodeName: 'magazine',
       frontTritium: [0, 0.1375, -0.34],
       rearTritium: [0, 0.1375, 0.011],
+      materialProfile: 'dark_gunmetal',
     });
     magGrabPos.set(0, -0.105, -0.18);
     chargeGrabPos.set(-0.024, 0.085, -0.22);
@@ -723,17 +784,17 @@ export function buildDetailedWeapon(params: {
       addBox(root, 0.031, 0.018, 0.042, 0, -0.095, -0.175, mats.accentAmber);
     }
   } else if (isDmr && assets?.battleRifle) {
-    // REAL 1.5K PBR HIGH-POLY HK G3 BATTLE RIFLE / DMR GLB (battle_rifle.glb — panel seams & edge wear!)
+    // REAL 1.5K PBR HIGH-POLY HK G3 BATTLE RIFLE / DMR GLB (battle_rifle.glb — calibrated dark parkerized finish!)
     barrelEndZ = -0.672;
     barrelY = 0.062;
     topRailY = 0.095;
-    opticMountZ = -0.078;
+    opticMountZ = -0.105;
     glbIronSightY = 0.112;
-    underRailY = 0.035;
+    underRailY = 0.034;
     underRailZ = -0.406;
     sideMountPos = new THREE.Vector3(0.024, 0.062, -0.365);
     gripZ = 0.006;
-    supportHandYOverride = 0.022;
+    supportHandYOverride = 0.026;
     ejectPort = new THREE.Vector3(0.026, 0.072, -0.09);
 
     mountNormalizedWeaponGlb(assets.battleRifle, {
@@ -741,6 +802,7 @@ export function buildDetailedWeapon(params: {
       magazineNodeName: 'magazine',
       frontTritium: [0, 0.1115, -0.532],
       rearTritium: [0, 0.1115, 0.011],
+      materialProfile: 'dark_gunmetal',
     });
     magGrabPos.set(0, -0.105, -0.165);
     chargeGrabPos.set(-0.024, 0.075, -0.28);
@@ -1061,15 +1123,16 @@ export function buildDetailedWeapon(params: {
   let muzzleTipZ = barrelEndZ;
   if (att.muzzle === 'suppressor') {
     if (assets?.suppressor) {
-      const sScale = isPistol ? 0.84 : isSniper ? 1.18 : 1.0;
+      const sScale = isRevolver ? 0.58 : isPistol ? 0.68 : isSniper ? 1.12 : 0.94;
       const supMesh = assets.suppressor.clone(true);
+      calibrateGlbMaterials(supMesh, 'suppressor_dark');
       supMesh.scale.setScalar(sScale);
       supMesh.position.set(0, barrelY, barrelEndZ);
       root.add(supMesh);
       muzzleTipZ = barrelEndZ - 0.161 * sScale;
     } else {
-      const sLen = isPistol ? 0.15 : isSniper ? 0.26 : 0.21;
-      const sRad = isPistol ? 0.0165 : isSniper ? 0.024 : 0.02;
+      const sLen = isRevolver ? 0.11 : isPistol ? 0.13 : isSniper ? 0.25 : 0.2;
+      const sRad = isRevolver ? 0.0135 : isPistol ? 0.0155 : isSniper ? 0.023 : 0.019;
       addLatheZ(
         root,
         [
@@ -1090,8 +1153,9 @@ export function buildDetailedWeapon(params: {
     }
   } else if (att.muzzle === 'compensator') {
     if (assets?.compensator) {
-      const cScale = isPistol ? 0.78 : isSniper ? 1.15 : 1.0;
+      const cScale = isRevolver ? 0.64 : isPistol ? 0.72 : isSniper ? 1.1 : 0.96;
       const compMesh = assets.compensator.clone(true);
+      calibrateGlbMaterials(compMesh, 'suppressor_dark');
       compMesh.scale.setScalar(cScale);
       compMesh.position.set(0, barrelY, barrelEndZ);
       root.add(compMesh);
@@ -1269,32 +1333,32 @@ export function buildDetailedWeapon(params: {
     opticHost.add(lensPane, dot, ring);
     opticCenterY = hY + hostOffY;
   } else {
-    // True Smooth Parabolic Hollow LPVO / Precision Sniper Scope (24-segment Lathe outer + matte inner bore!)
-    const sLen = isSniper ? 0.34 : isPistol ? 0.14 : 0.22;
-    const oz = (opticMountZ ?? (isSniper ? -0.03 : isPistol ? -0.02 : -0.01)) - hostOffZ;
+    // True Thin-Walled Crystal-Clear Hollow LPVO / Precision Sniper Scope (24-segment Lathe outer + unobstructed clear glass!)
+    const sLen = isSniper ? 0.32 : isPistol ? 0.13 : 0.205;
+    const oz = (opticMountZ ?? (isSniper ? -0.045 : isPistol ? -0.02 : -0.025)) - hostOffZ;
     const cy = topRailY - hostOffY + 0.044;
-    const innerBoreR = isPistol ? 0.0145 : 0.0175;
+    const innerBoreR = isPistol ? 0.016 : 0.0205;
 
-    // Cantilever twin CNC mounting rings
+    // Cantilever twin CNC mounting rings (clear of inner optical bore!)
     for (const rz of [oz - sLen * 0.22, oz + sLen * 0.22]) {
       addBeveledExtrude(
         opticHost,
         [
-          [rz - 0.011, cy - 0.016],
-          [rz + 0.011, cy - 0.016],
-          [rz + 0.014, topRailY - hostOffY],
-          [rz - 0.014, topRailY - hostOffY],
+          [rz - 0.01, cy - innerBoreR - 0.002],
+          [rz + 0.01, cy - innerBoreR - 0.002],
+          [rz + 0.013, topRailY - hostOffY],
+          [rz - 0.013, topRailY - hostOffY],
         ],
-        0.026,
-        0.0025,
+        0.025,
+        0.0022,
         mats.parkerizedSteel
       );
       addHollowTubeZ(
         opticHost,
-        0.023,
-        0.023,
-        innerBoreR + 0.002,
-        0.02,
+        innerBoreR + 0.0055,
+        innerBoreR + 0.0055,
+        innerBoreR + 0.0018,
+        0.018,
         0,
         cy,
         rz,
@@ -1304,19 +1368,19 @@ export function buildDetailedWeapon(params: {
       );
     }
 
-    // Seamless Parabolic Turned Scope Body (smoothly flared front objective & rear magnification ring!)
+    // Seamless Parabolic Turned Scope Body (thin optical wall + wide clear viewing aperture!)
     const half = sLen * 0.5;
     addLatheZ(
       opticHost,
       [
-        [innerBoreR, oz - half - 0.018],
-        [0.0275, oz - half - 0.018],
-        [0.0275, oz - half + 0.042],
-        [0.0205, oz - half * 0.42],
-        [0.0195, oz + half * 0.38],
-        [0.0245, oz + half * 0.68],
-        [0.0255, oz + half + 0.01],
-        [innerBoreR + 0.001, oz + half + 0.01],
+        [innerBoreR + 0.001, oz - half - 0.014],
+        [innerBoreR + 0.0075, oz - half - 0.014],
+        [innerBoreR + 0.0075, oz - half + 0.036],
+        [innerBoreR + 0.0032, oz - half * 0.4],
+        [innerBoreR + 0.0028, oz + half * 0.36],
+        [innerBoreR + 0.0058, oz + half * 0.68],
+        [innerBoreR + 0.0064, oz + half + 0.008],
+        [innerBoreR + 0.0012, oz + half + 0.008],
       ],
       0,
       cy,
@@ -1324,63 +1388,72 @@ export function buildDetailedWeapon(params: {
       24,
       true
     );
-    // Matte light-absorbing hollow inner bore
+    // Thin matte light-absorbing inner wall (strictly outside innerBoreR — 100% open & hollow!)
     const innerBore = new THREE.Mesh(
-      new THREE.CylinderGeometry(innerBoreR, innerBoreR, sLen + 0.026, 22, 1, true),
+      new THREE.CylinderGeometry(innerBoreR + 0.0008, innerBoreR + 0.0008, sLen + 0.018, 22, 1, true),
       mats.scopeInnerMatte
     );
     innerBore.rotation.x = Math.PI / 2;
-    innerBore.position.set(0, cy, oz - 0.004);
+    innerBore.position.set(0, cy, oz - 0.003);
     opticHost.add(innerBore);
 
-    // Knurled Elevation & Windage Precision Turrets
-    addCylY(opticHost, 0.0105, 0.011, 0.019, 0, cy + 0.026, oz, mats.anodizedSlate, 16);
-    addCylY(opticHost, 0.0115, 0.0115, 0.005, 0, cy + 0.034, oz, mats.rubberMatte, 16);
+    // Knurled Elevation & Windage Precision Turrets (mounted strictly OUTSIDE tube wall — zero bore intrusion!)
+    addCylY(opticHost, 0.009, 0.0095, 0.014, 0, cy + innerBoreR + 0.0105, oz, mats.anodizedSlate, 16);
+    addCylY(opticHost, 0.01, 0.01, 0.0045, 0, cy + innerBoreR + 0.018, oz, mats.rubberMatte, 16);
     const sideTurret = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.01, 0.0105, 0.019, 16),
+      new THREE.CylinderGeometry(0.0085, 0.009, 0.014, 16),
       mats.anodizedSlate
     );
     sideTurret.rotation.z = Math.PI / 2;
-    sideTurret.position.set(0.026, cy, oz);
+    sideTurret.position.set(innerBoreR + 0.0105, cy, oz);
     opticHost.add(sideTurret);
 
-    // Perimeter-only anti-reflective rim + fine etched 3D reticle inside hollow bore
-    const rearLensRim = new THREE.Mesh(
-      new THREE.RingGeometry(innerBoreR * 0.84, innerBoreR + 0.001, 22),
-      mats.scopeGlass
-    );
-    rearLensRim.position.set(0, cy, oz + half + 0.008);
-    const frontLensRim = new THREE.Mesh(
-      new THREE.RingGeometry(innerBoreR * 0.84, innerBoreR, 22),
-      mats.scopeGlass
-    );
-    frontLensRim.position.set(0, cy, oz - half - 0.016);
+    // Gently domed sapphire-coated front & rear optical lenses (curved HDRI reflection in hipfire + crystal-clear ADS sight!)
+    const domeCapR = innerBoreR * 1.48;
+    const rearLensGeo = new THREE.SphereGeometry(domeCapR, 22, 10, 0, Math.PI * 2, 0, 0.74);
+    rearLensGeo.rotateX(Math.PI / 2);
+    const rearLens = new THREE.Mesh(rearLensGeo, mats.scopeGlass);
+    rearLens.position.set(0, cy, oz + half + 0.006 - domeCapR * Math.cos(0.74));
+    const frontLensGeo = new THREE.SphereGeometry(domeCapR, 22, 10, 0, Math.PI * 2, 0, 0.74);
+    frontLensGeo.rotateX(-Math.PI / 2);
+    const frontLens = new THREE.Mesh(frontLensGeo, mats.scopeGlass);
+    frontLens.position.set(0, cy, oz - half - 0.012 + domeCapR * Math.cos(0.74));
     const hairH = new THREE.Mesh(
-      new THREE.PlaneGeometry(innerBoreR * 1.85, 0.0005),
+      new THREE.PlaneGeometry(innerBoreR * 1.78, 0.00045),
       mats.rubberMatte
     );
-    hairH.position.set(0, cy, oz + half * 0.5);
+    hairH.position.set(0, cy, oz + half * 0.42);
     const hairV = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.0005, innerBoreR * 1.85),
+      new THREE.PlaneGeometry(0.00045, innerBoreR * 1.78),
       mats.rubberMatte
     );
-    hairV.position.set(0, cy, oz + half * 0.5);
-    const retDot = new THREE.Mesh(new THREE.SphereGeometry(0.0013, 8, 8), mats.opticGlowAmber);
-    retDot.position.set(0, cy, oz + half * 0.5 + 0.002);
-    opticHost.add(rearLensRim, frontLensRim, hairH, hairV, retDot);
+    hairV.position.set(0, cy, oz + half * 0.42);
+    const retRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.0058, 0.0064, 24),
+      mats.opticGlowAmber
+    );
+    retRing.position.set(0, cy, oz + half * 0.42 + 0.001);
+    const retDot = new THREE.Mesh(new THREE.SphereGeometry(0.0011, 8, 8), mats.opticGlowAmber);
+    retDot.position.set(0, cy, oz + half * 0.42 + 0.0015);
+    opticHost.add(rearLens, frontLens, hairH, hairV, retRing, retDot);
     opticCenterY = cy + hostOffY;
   }
 
   // ===========================================================================
-  // 4. ATTACHMENT SLOT 3: UNDERBARREL (Real 2K PBR Vertical Grip / Angled Grip / PEQ-15 Laser GLBs!)
+  // 4. ATTACHMENT SLOT 3: UNDERBARREL (Calibrated Matte Polymer Vertical/Angled Grips & Flush Rail Adapter!)
   // ===========================================================================
   let laserBeam: THREE.Mesh | null = null;
   let laserOrigin: THREE.Vector3 | null = null;
 
   if (att.underbarrel === 'vertical_grip' && !isPistol && !isRevolver) {
+    // Flush under-rail adapter strip so every GLB grip seats 100% solid against the handguard
+    if (usingRealGlbWeapon || (isSniper && assets?.boltRifle)) {
+      addPicatinnyRail(root, 0, underRailY + 0.0015, underRailZ, 0.095, 0.018, mats.parkerizedSteel, false);
+    }
     if (assets?.verticalGrip) {
       const vg = assets.verticalGrip.clone(true);
-      vg.position.set(0, underRailY, underRailZ);
+      calibrateGlbMaterials(vg, 'grip_polymer');
+      vg.position.set(0, underRailY + 0.002, underRailZ);
       root.add(vg);
     } else {
       addBeveledExtrude(
@@ -1413,9 +1486,13 @@ export function buildDetailedWeapon(params: {
       root.add(vgrip);
     }
   } else if (att.underbarrel === 'angled_grip' && !isPistol && !isRevolver) {
+    if (usingRealGlbWeapon || (isSniper && assets?.boltRifle)) {
+      addPicatinnyRail(root, 0, underRailY + 0.0015, underRailZ, 0.115, 0.018, mats.parkerizedSteel, false);
+    }
     if (assets?.angledGrip) {
       const ag = assets.angledGrip.clone(true);
-      ag.position.set(0, underRailY, underRailZ);
+      calibrateGlbMaterials(ag, 'grip_polymer');
+      ag.position.set(0, underRailY + 0.003, underRailZ);
       root.add(ag);
     } else {
       addBeveledExtrude(
@@ -1447,6 +1524,7 @@ export function buildDetailedWeapon(params: {
 
     if (assets?.laser) {
       const las = assets.laser.clone(true);
+      calibrateGlbMaterials(las, 'grip_polymer');
       las.position.set(lx, ly, lz);
       if (isPistol || isRevolver) {
         const sScale = 0.72;
@@ -1595,50 +1673,28 @@ export function buildDetailedWeapon(params: {
   }
 
   // ===========================================================================
-  // 5b. TACTICAL AN/PEQ-15 IR LASER / ILLUMINATOR MODULE + COILED CABLE (Rifles/SMGs!)
-  // ===========================================================================
-  if (!isPistol && !isRevolver) {
-    const peqZ = isSmg ? -0.21 : isShotgun ? -0.3 : -0.33;
-    const peqSideX = -0.025;
-    const peqY = barrelY + 0.013;
-    const peqGrp = new THREE.Group();
-    peqGrp.position.set(peqSideX, peqY, peqZ);
-    // Main FDE Tan machined housing + stepped laser turret mounted visibly on left handguard rail!
-    addBox(peqGrp, 0.022, 0.02, 0.072, 0, 0, 0, mats.peqFdeMat);
-    addBox(peqGrp, 0.014, 0.015, 0.052, -0.007, 0.004, -0.004, mats.peqFdeMat);
-    // Dual recessed front optical emitter apertures (IR illuminator + visible laser)
-    addCylZ(peqGrp, 0.0052, 0.0052, 0.012, 0.003, 0.002, -0.038, mats.parkerizedSteel, 10);
-    addCylZ(peqGrp, 0.0038, 0.0038, 0.012, -0.007, 0.004, -0.038, mats.parkerizedSteel, 10);
-    // Rotary mode selector dial + glowing green active status micro-LED facing shooter!
-    addCylY(peqGrp, 0.0055, 0.0055, 0.005, -0.002, 0.012, 0.012, mats.anodizedDark, 10);
-    addBox(peqGrp, 0.0035, 0.0035, 0.003, -0.002, 0.009, 0.036, mats.opticGlowGreen);
-    // Curved rubber pressure-switch wire leading back along rail to support hand!
-    const cableCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.0, 0.0, 0.034),
-      new THREE.Vector3(-0.008, -0.006, 0.064),
-      new THREE.Vector3(-0.003, -0.016, 0.098),
-      new THREE.Vector3(0.012, -0.018, 0.118),
-    ]);
-    const cable = new THREE.Mesh(
-      new THREE.TubeGeometry(cableCurve, 12, 0.0022, 6, false),
-      mats.rubberMatte
-    );
-    peqGrp.add(cable);
-    root.add(peqGrp);
-
-    // Subtle Real-Steel Stamped Fire-Selector & Serial Engraving Plaque on Left Receiver Face!
-    const engrave = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.068, 0.017),
-      mats.gunEngravingMat
-    );
-    engrave.rotation.y = -Math.PI / 2;
-    engrave.position.set(-0.0225, barrelY - 0.022, gripZ - 0.045);
-    root.add(engrave);
-  }
-
-  // ===========================================================================
   // 6. ANATOMICALLY SCULPTED BLACK-OPS SPEC-OPS ARMS, GPS WATCH & HARD-KNUCKLE GLOVES
   // ===========================================================================
+  const resolvedSupportZ = isPistol || isRevolver ? gripZ - 0.02 : underRailZ;
+  const resolvedSupportY =
+    att.underbarrel === 'vertical_grip' && !isPistol && !isRevolver
+      ? underRailY - 0.062
+      : att.underbarrel === 'angled_grip' && !isPistol && !isRevolver
+        ? underRailY - 0.024
+        : supportHandYOverride !== null
+          ? supportHandYOverride
+          : isPistol || isRevolver
+            ? -0.058
+            : underRailY - 0.008;
+
+  const gripPos = new THREE.Vector3(0, -0.052, gripZ);
+  const supportPos = new THREE.Vector3(
+    0,
+    resolvedSupportY,
+    // Clamp 3rd-person IK support grab slightly closer on long rifles so elbows bend naturally
+    isPistol || isRevolver ? gripZ - 0.015 : Math.max(-0.29, resolvedSupportZ)
+  );
+
   let handsGroup: THREE.Group | null = null;
   let leftHandGroup: THREE.Group | null = null;
   let rightHandGroup: THREE.Group | null = null;
@@ -1650,23 +1706,20 @@ export function buildDetailedWeapon(params: {
       mats,
       team,
       isPistol: isPistol || isRevolver,
+      isRevolver,
       gripZ,
-      supportZ: isPistol || isRevolver ? gripZ - 0.02 : underRailZ,
-      supportY:
-        att.underbarrel === 'vertical_grip' && !isPistol && !isRevolver
-          ? underRailY - 0.068
-          : supportHandYOverride !== null
-            ? supportHandYOverride
-            : isPistol || isRevolver
-              ? -0.062
-              : underRailY - 0.014,
+      supportZ: resolvedSupportZ,
+      supportY: resolvedSupportY,
+      includeLeftHand: true,
     });
     handsGroup = builtHands.group;
     leftHandGroup = builtHands.leftHand;
     rightHandGroup = builtHands.rightHand;
     triggerFingerGroup = builtHands.triggerFinger;
-    leftHandBasePos = leftHandGroup.position.clone();
-    leftHandBaseRot = leftHandGroup.rotation.clone();
+    if (leftHandGroup) {
+      leftHandBasePos = leftHandGroup.position.clone();
+      leftHandBaseRot = leftHandGroup.rotation.clone();
+    }
     root.add(handsGroup);
   }
 
@@ -1685,6 +1738,9 @@ export function buildDetailedWeapon(params: {
     chargeGrabPos,
     laserBeam,
     laserOrigin,
+    gripPos,
+    supportPos,
+    isTwoHanded: true,
     handsGroup,
     leftHandGroup,
     leftHandBasePos,
@@ -1706,16 +1762,27 @@ function buildRealisticFirstPersonHands(params: {
   mats: MaterialLibrary;
   team: 'attack' | 'defense';
   isPistol: boolean;
+  isRevolver?: boolean;
   gripZ: number;
   supportZ: number;
   supportY: number;
+  includeLeftHand?: boolean;
 }): {
   group: THREE.Group;
-  leftHand: THREE.Group;
+  leftHand: THREE.Group | null;
   rightHand: THREE.Group;
   triggerFinger: THREE.Group;
 } {
-  const { mats, team, isPistol, gripZ, supportZ, supportY } = params;
+  const {
+    mats,
+    team,
+    isPistol,
+    isRevolver = false,
+    gripZ,
+    supportZ,
+    supportY,
+    includeLeftHand = true,
+  } = params;
   const g = new THREE.Group();
   const sleeveMat = team === 'attack' ? mats.sleeveMultiCamAttack : mats.sleeveMultiCamDefense;
   const flagPatchMat = team === 'attack' ? mats.flagPatchAttack : mats.flagPatchDefense;
@@ -1780,34 +1847,30 @@ function buildRealisticFirstPersonHands(params: {
       18
     );
 
-  // --- RIGHT TRIGGER HAND (Snugly wrapped around pistol grip + Hard-Knuckle Spec-Ops Glove!) ---
+  // --- RIGHT TRIGGER HAND (Snugly wrapped around pistol grip + Sleek Flush Carbon-Shell Glove!) ---
   const rHand = new THREE.Group();
   rHand.position.set(0.015, -0.056, gripZ + 0.026);
   const rPalm = new THREE.Mesh(new THREE.CapsuleGeometry(0.027, 0.042, 8, 12), mats.gloveLeather);
   rPalm.scale.set(0.78, 1.0, 1.1);
   rPalm.rotation.x = 0.28;
-  // Oakley Hard-Shell Carbon Knuckle Bridge + 4 sculpted knuckle domes!
-  const rKnuckle = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.045, 6, 10), mats.gloveCarbon);
-  rKnuckle.position.set(0.014, 0.013, -0.018);
+  // Sleek integrated matte carbon-fiber knuckle shell (flush on metacarpals — zero protruding spheres!)
+  const rKnuckle = new THREE.Mesh(new THREE.CapsuleGeometry(0.0115, 0.046, 6, 12), mats.gloveCarbon);
+  rKnuckle.scale.set(0.72, 1.0, 1.12);
+  rKnuckle.position.set(0.0135, 0.011, -0.016);
   rKnuckle.rotation.x = 0.24;
-  for (let k = 0; k < 4; k++) {
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.0072, 8, 6), mats.parkerizedSteel);
-    dome.position.set(0.018, 0.024 - k * 0.014, -0.022 + k * 0.004);
-    rHand.add(dome);
-  }
   rHand.add(rPalm, rKnuckle);
 
-  // Trigger Index Finger (animated on shot!) + 3 Wrapped Grip Fingers + Thumb
+  // Trigger Index Finger (curled naturally onto trigger guard for handguns/revolvers & rifles!) + 3 Grip Fingers + Thumb
   const triggerFinger = addFinger(
     rHand,
-    0.01,
-    0.026,
+    0.009,
+    0.025,
     -0.016,
-    0.03,
-    0.02,
-    0.007,
-    [0.04, 0.28, 0],
-    0.72
+    0.029,
+    0.019,
+    0.0068,
+    isRevolver ? [0.07, 0.72, 0] : isPistol ? [0.08, 0.78, 0] : [0.04, 0.36, 0],
+    isRevolver ? 1.0 : isPistol ? 1.02 : 0.76
   );
   addFinger(rHand, 0.01, 0.003, -0.01, 0.024, 0.019, 0.0072, [0.12, 1.38, 0], 1.12);
   addFinger(rHand, 0.009, -0.013, -0.007, 0.023, 0.018, 0.007, [0.14, 1.42, 0], 1.12);
@@ -1832,22 +1895,22 @@ function buildRealisticFirstPersonHands(params: {
   rHand.add(rGloveCuff, rSkinWrist, rForearm);
   g.add(rHand);
 
+  if (!includeLeftHand) {
+    return { group: g, leftHand: null, rightHand: rHand, triggerFinger };
+  }
+
   // --- LEFT SUPPORT HAND (C-Clamp Spec-Ops Glove + Illuminated Garmin GPS Watch + Rolled MultiCam Sleeve!) ---
   const lHand = new THREE.Group();
-  const lX = isPistol ? -0.022 : -0.016;
-  lHand.position.set(lX, supportY - 0.008, supportZ);
+  const lX = isPistol ? -0.022 : -0.014;
+  lHand.position.set(lX, supportY - 0.005, supportZ);
 
-  const lPalm = new THREE.Mesh(new THREE.CapsuleGeometry(0.027, 0.046, 8, 12), mats.gloveLeather);
+  const lPalm = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.045, 8, 12), mats.gloveLeather);
   lPalm.scale.set(1.04, 0.72, 1.14);
   lPalm.rotation.z = Math.PI / 2;
-  const lKnuckle = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.044, 6, 10), mats.gloveCarbon);
-  lKnuckle.position.set(-0.013, -0.008, -0.016);
+  const lKnuckle = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.044, 6, 12), mats.gloveCarbon);
+  lKnuckle.scale.set(1.0, 0.72, 1.05);
+  lKnuckle.position.set(-0.013, -0.006, -0.015);
   lKnuckle.rotation.z = Math.PI / 2;
-  for (let k = 0; k < 4; k++) {
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.0068, 8, 6), mats.parkerizedSteel);
-    dome.position.set(-0.022, -0.006, -0.026 + k * 0.014);
-    lHand.add(dome);
-  }
   lHand.add(lPalm, lKnuckle);
 
   // 4 Support Fingers cupping tightly under & up right side of handguard + C-clamp thumb
@@ -1949,9 +2012,29 @@ function buildTacticalKnife(
   assets?: DeadshiftAssetLoader
 ): BuiltWeaponModel {
   if (assets?.combatKnife) {
-    // Real Sculpted High-Poly PBR Combat Knife GLB (clip-point blade, blood fuller, crossguard & ribbed grip!)
+    // Real Sculpted High-Poly PBR Combat Knife GLB (calibrated black-oxide blade & matte ribbed grip!)
     const knifeHolder = new THREE.Group();
     const kClone = assets.combatKnife.clone(true);
+    kClone.traverse((ch) => {
+      if (!(ch instanceof THREE.Mesh) || !ch.material) return;
+      const list = Array.isArray(ch.material) ? ch.material : [ch.material];
+      const next = list.map((raw) => {
+        if (!(raw instanceof THREE.MeshStandardMaterial)) return raw;
+        const m = raw.clone();
+        const nm = (m.name || ch.name || '').toLowerCase();
+        if (nm.includes('blade') || nm.includes('steel')) {
+          m.color.multiplyScalar(0.32);
+          m.metalness = 0.62;
+          m.roughness = 0.44;
+          m.envMapIntensity = 0.65;
+        } else {
+          m.roughness = 0.78;
+          m.envMapIntensity = 0.52;
+        }
+        return m;
+      });
+      ch.material = Array.isArray(ch.material) ? next : next[0];
+    });
     knifeHolder.add(kClone);
     knifeHolder.position.set(0.018, -0.032, -0.02);
     knifeHolder.rotation.set(-0.68, 0.08, -0.14);
@@ -2013,12 +2096,15 @@ function buildTacticalKnife(
       gripZ: 0.015,
       supportZ: -0.14,
       supportY: -0.24,
+      includeLeftHand: false,
     });
     handsGroup = built.group;
     leftHandGroup = built.leftHand;
     rightHandGroup = built.rightHand;
-    leftHandBasePos = leftHandGroup.position.clone();
-    leftHandBaseRot = leftHandGroup.rotation.clone();
+    if (leftHandGroup) {
+      leftHandBasePos = leftHandGroup.position.clone();
+      leftHandBaseRot = leftHandGroup.rotation.clone();
+    }
     root.add(handsGroup);
   }
 
@@ -2037,6 +2123,9 @@ function buildTacticalKnife(
     chargeGrabPos: new THREE.Vector3(),
     laserBeam: null,
     laserOrigin: null,
+    gripPos: new THREE.Vector3(0.01, -0.04, 0.01),
+    supportPos: new THREE.Vector3(0.01, -0.04, 0.01),
+    isTwoHanded: false,
     handsGroup,
     leftHandGroup,
     leftHandBasePos,
@@ -2158,12 +2247,15 @@ function buildGrenadeModel(
       gripZ: 0.01,
       supportZ: -0.04,
       supportY: -0.22,
+      includeLeftHand: false,
     });
     handsGroup = built.group;
     leftHandGroup = built.leftHand;
     rightHandGroup = built.rightHand;
-    leftHandBasePos = leftHandGroup.position.clone();
-    leftHandBaseRot = leftHandGroup.rotation.clone();
+    if (leftHandGroup) {
+      leftHandBasePos = leftHandGroup.position.clone();
+      leftHandBaseRot = leftHandGroup.rotation.clone();
+    }
     root.add(handsGroup);
   }
 
@@ -2182,6 +2274,9 @@ function buildGrenadeModel(
     chargeGrabPos: new THREE.Vector3(),
     laserBeam: null,
     laserOrigin: null,
+    gripPos: new THREE.Vector3(0.01, -0.02, 0.0),
+    supportPos: new THREE.Vector3(0.01, -0.02, 0.0),
+    isTwoHanded: false,
     handsGroup,
     leftHandGroup,
     leftHandBasePos,
@@ -2258,7 +2353,12 @@ function addLatheZ(
   const pts = pairs.map(([r, z]) => new THREE.Vector2(r, z));
   const geo = new THREE.LatheGeometry(pts, segs);
   geo.rotateX(Math.PI / 2);
-  const useMat = doubleSided && mat instanceof THREE.MeshStandardMaterial ? mat : mat;
+  let useMat = mat;
+  if (doubleSided && mat instanceof THREE.MeshStandardMaterial && mat.side !== THREE.DoubleSide) {
+    const cloned = mat.clone();
+    cloned.side = THREE.DoubleSide;
+    useMat = cloned;
+  }
   const m = new THREE.Mesh(geo, useMat);
   m.position.set(x, y, 0);
   m.castShadow = true;

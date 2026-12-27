@@ -73,8 +73,9 @@ export class DeadshiftAssetLoader {
         for (const m of list) {
           if (m) {
             if (m instanceof THREE.MeshStandardMaterial) {
-              m.envMapIntensity = Math.max(m.envMapIntensity ?? 1.0, 1.58);
-              m.roughness = Math.max(0.18, Math.min(0.86, m.roughness * 0.92));
+              // Keep realistic PBR reflection levels so bright metallic GLBs never blow out to white/chrome
+              m.envMapIntensity = Math.min(m.envMapIntensity ?? 1.0, 0.95);
+              m.roughness = Math.max(0.28, Math.min(0.92, m.roughness));
             }
             this.cachedMaterials.add(m);
           }

@@ -20,8 +20,11 @@ export interface DetailedOperatorRig {
   headBone: THREE.Object3D | null;
   leftArmBone: THREE.Object3D | null;
   leftForeArmBone: THREE.Object3D | null;
+  leftHandBone: THREE.Object3D | null;
   rightArmBone: THREE.Object3D | null;
   rightForeArmBone: THREE.Object3D | null;
+  rightHandBone: THREE.Object3D | null;
+  gripFingerBones: THREE.Object3D[];
   /** Legacy/fallback procedural group references */
   hips: THREE.Group;
   upperBody: THREE.Group;
@@ -130,10 +133,10 @@ export function createDetailedOperator(
             clonedMat.metalness = 0.95;
             clonedMat.envMapIntensity = 1.8;
           } else {
-            // Authentic Tier-1 Black Ops Matte Stealth Uniform (Obsidian/Coyote Shadow vs Midnight-Slate Ghost)
-            clonedMat.color.setHex(team === 'attack' ? 0x46413b : 0x344659);
-            clonedMat.roughness = Math.min(0.9, Math.max(0.42, clonedMat.roughness));
-            clonedMat.metalness = Math.min(0.32, clonedMat.metalness + 0.06);
+            // Gritty Tier-1 Black Ops Tactical Uniform (crisp readable armor & cloth without bright white sci-fi look!)
+            clonedMat.color.setHex(team === 'attack' ? 0x7d7162 : 0x5c738a);
+            clonedMat.roughness = Math.min(0.86, Math.max(0.5, clonedMat.roughness));
+            clonedMat.metalness = Math.min(0.24, clonedMat.metalness + 0.06);
             clonedMat.envMapIntensity = 1.05;
           }
           return clonedMat;
@@ -176,8 +179,21 @@ export function createDetailedOperator(
     const headBone = findMixamoBone(clonedSoldier, 'Head');
     const leftArmBone = findMixamoBone(clonedSoldier, 'LeftArm');
     const leftForeArmBone = findMixamoBone(clonedSoldier, 'LeftForeArm');
+    const leftHandBone = findMixamoBone(clonedSoldier, 'LeftHand');
     const rightArmBone = findMixamoBone(clonedSoldier, 'RightArm');
     const rightForeArmBone = findMixamoBone(clonedSoldier, 'RightForeArm');
+    const rightHandBone = findMixamoBone(clonedSoldier, 'RightHand');
+
+    // Collect proximal & middle finger bones so hands physically curl & grip the rifle instead of flat open palms
+    const gripFingerBones: THREE.Object3D[] = [];
+    for (const side of ['Left', 'Right']) {
+      for (const finger of ['Index', 'Middle', 'Ring', 'Pinky']) {
+        for (const seg of ['1', '2']) {
+          const fb = findMixamoBone(clonedSoldier, `${side}Hand${finger}${seg}`);
+          if (fb) gripFingerBones.push(fb);
+        }
+      }
+    }
 
     // =========================================================================
     // BLACK OPS TIER-1 MODULAR SPEC-OPS HEAD & RIG GEAR (Mixamo cm bone scale!)
@@ -309,8 +325,11 @@ export function createDetailedOperator(
       headBone,
       leftArmBone,
       leftForeArmBone,
+      leftHandBone,
       rightArmBone,
       rightForeArmBone,
+      rightHandBone,
+      gripFingerBones,
       hips,
       upperBody,
       headGroup,
@@ -385,8 +404,11 @@ export function createDetailedOperator(
     headBone: null,
     leftArmBone: null,
     leftForeArmBone: null,
+    leftHandBone: null,
     rightArmBone: null,
     rightForeArmBone: null,
+    rightHandBone: null,
+    gripFingerBones: [],
     hips,
     upperBody,
     headGroup,
@@ -410,12 +432,12 @@ export function createDetailedOperator(
   };
 }
 
-/** Positions weapon cleanly for AAA Hero Low-Ready showcase in the Main Menu */
+/** Positions weapon cleanly for AAA Hero Low-Ready showcase in the Main Menu (clear of JPC plate carrier!) */
 export function applyMenuHeroStance(rig: DetailedOperatorRig): void {
   if (rig.isSkinnedGlb) {
-    // Showcase rifle cleanly in front of chest plate carrier (zero armor clipping!)
-    rig.weaponMount.position.set(-1.5, 4.5, 32.5);
-    rig.weaponMount.rotation.set(0.14, Math.PI + 0.58, -0.12);
+    // Clean Low-Ready angle across front of JPC plate carrier (zero chest/pouch clipping, exact 2-bone IK reach!)
+    rig.weaponMount.position.set(-11.5, 3.5, 22.5);
+    rig.weaponMount.rotation.set(0.26, Math.PI + 1.04, -0.06);
     if (rig.mixer) {
       rig.mixer.update(0.016);
     }
@@ -423,6 +445,92 @@ export function applyMenuHeroStance(rig: DetailedOperatorRig): void {
   }
   rig.weaponMount.position.set(0.04, 0.23, -0.31);
   rig.weaponMount.rotation.set(-0.14, 0.56, -0.1);
+}
+
+// Reusable scratch vectors & quaternions for zero-GC exact 2-bone Mixamo Arm IK!
+const _ikS = new THREE.Vector3();
+const _ikE = new THREE.Vector3();
+const _ikH = new THREE.Vector3();
+const _ikDir = new THREE.Vector3();
+const _ikPole = new THREE.Vector3();
+const _ikETarget = new THREE.Vector3();
+const _ikCurDir = new THREE.Vector3();
+const _ikWantDir = new THREE.Vector3();
+const _ikDeltaQ = new THREE.Quaternion();
+const _ikParentQ = new THREE.Quaternion();
+const _ikBoneQ = new THREE.Quaternion();
+const _ikGripW = new THREE.Vector3();
+const _ikSuppW = new THREE.Vector3();
+const _ikRightPoleW = new THREE.Vector3();
+const _ikLeftPoleW = new THREE.Vector3();
+
+/**
+ * Exact analytical Law-of-Cosines 2-Bone Arm IK solver in world space:
+ * Rotates Mixamo UpperArm -> ForeArm so the operator's gloved Hand physically locks onto the weapon's
+ * pistol grip / handguard with natural outward-bent elbows and ZERO chest clipping!
+ */
+function solveTwoBoneArmIK(
+  armBone: THREE.Object3D,
+  foreArmBone: THREE.Object3D,
+  handBone: THREE.Object3D,
+  targetWorld: THREE.Vector3,
+  poleWorld: THREE.Vector3
+): void {
+  if (!armBone.parent) return;
+  armBone.getWorldPosition(_ikS);
+  foreArmBone.getWorldPosition(_ikE);
+  handBone.getWorldPosition(_ikH);
+
+  const l1 = _ikS.distanceTo(_ikE);
+  const l2 = _ikE.distanceTo(_ikH);
+  if (l1 < 1e-4 || l2 < 1e-4) return;
+
+  _ikDir.subVectors(targetWorld, _ikS);
+  const rawDist = _ikDir.length();
+  if (rawDist < 1e-4) return;
+  _ikDir.divideScalar(rawDist);
+
+  const minD = Math.abs(l1 - l2) + 0.008;
+  const maxD = l1 + l2 - 0.008;
+  const d = Math.max(minD, Math.min(maxD, rawDist));
+
+  const a = (l1 * l1 + d * d - l2 * l2) / (2 * d);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+
+  _ikPole.subVectors(poleWorld, _ikS);
+  _ikPole.addScaledVector(_ikDir, -_ikPole.dot(_ikDir));
+  if (_ikPole.lengthSq() < 1e-6) {
+    _ikPole.set(0, -1, 0);
+  } else {
+    _ikPole.normalize();
+  }
+
+  _ikETarget
+    .copy(_ikS)
+    .addScaledVector(_ikDir, a)
+    .addScaledVector(_ikPole, h);
+
+  // Step 1: Rotate Upper Arm so its segment aligns with S -> E_target
+  _ikCurDir.subVectors(_ikE, _ikS).normalize();
+  _ikWantDir.subVectors(_ikETarget, _ikS).normalize();
+  _ikDeltaQ.setFromUnitVectors(_ikCurDir, _ikWantDir);
+  armBone.parent.getWorldQuaternion(_ikParentQ);
+  armBone.getWorldQuaternion(_ikBoneQ);
+  _ikBoneQ.premultiply(_ikDeltaQ);
+  armBone.quaternion.copy(_ikParentQ.invert().multiply(_ikBoneQ));
+  armBone.updateMatrixWorld(true);
+
+  // Step 2: Rotate Forearm so its segment aligns with E_new -> targetWorld
+  foreArmBone.getWorldPosition(_ikE);
+  handBone.getWorldPosition(_ikH);
+  _ikCurDir.subVectors(_ikH, _ikE).normalize();
+  _ikWantDir.subVectors(targetWorld, _ikE).normalize();
+  _ikDeltaQ.setFromUnitVectors(_ikCurDir, _ikWantDir);
+  armBone.getWorldQuaternion(_ikParentQ);
+  foreArmBone.getWorldQuaternion(_ikBoneQ);
+  _ikBoneQ.premultiply(_ikDeltaQ);
+  foreArmBone.quaternion.copy(_ikParentQ.invert().multiply(_ikBoneQ));
+  foreArmBone.updateMatrixWorld(true);
 }
 
 /**
@@ -516,31 +624,71 @@ export function updateOperatorPose(
     }
 
     if (menuShowcase) {
-      // Gently pose elbows forward in Bunker Lobby Hero Idle so arms frame the tactical rifle naturally!
-      if (rig.rightArmBone) {
-        rig.rightArmBone.rotation.x += 0.42;
-        rig.rightArmBone.rotation.z -= 0.28;
-      }
-      if (rig.rightForeArmBone) {
-        rig.rightForeArmBone.rotation.x += 0.55;
-      }
-      if (rig.leftArmBone) {
-        rig.leftArmBone.rotation.x += 0.48;
-        rig.leftArmBone.rotation.z += 0.38;
-      }
-      if (rig.leftForeArmBone) {
-        rig.leftForeArmBone.rotation.x += 0.62;
-      }
+      // Clean Low-Ready showcase weapon position clearly in front of JPC plate carrier
+      rig.weaponMount.position.set(-11.5, 3.5, 22.5);
+      rig.weaponMount.rotation.set(0.26, Math.PI + 1.04, -0.06);
     } else {
-      // Combat aim weapon orientation (MW high-ready when sprinting, tight cheek-weld when ADS!)
+      // Combat aim weapon orientation (MW high-ready when sprinting, tight bladed shoulder-weld when firing/ADS!)
       if (isSprinting) {
-        rig.weaponMount.position.set(-8.5, 11.5, 25.0);
-        rig.weaponMount.rotation.set(-0.42, Math.PI + 0.52, -0.22);
+        rig.weaponMount.position.set(-10.0, 8.5, 21.5);
+        rig.weaponMount.rotation.set(-0.36, Math.PI + 0.88, -0.22);
       } else {
-        const adsLift = adsAmount * 3.8;
-        const adsInX = adsAmount * 3.2;
-        rig.weaponMount.position.set(-15.5 + adsInX, 9.0 + adsLift, 28.0);
-        rig.weaponMount.rotation.set(-pitch * 0.45, Math.PI, 0);
+        const adsLift = adsAmount * 3.4;
+        const adsInX = adsAmount * 2.2;
+        rig.weaponMount.position.set(-10.5 + adsInX, 8.2 + adsLift, 16.5);
+        rig.weaponMount.rotation.set(-pitch * 0.45, Math.PI + 0.14, 0);
+      }
+    }
+
+    // Solve exact 2-Bone Analytical Arm IK so BOTH hands visibly grip the rifle/pistol in Lobby & Live Combat!
+    if (
+      rig.spineBone &&
+      rig.weaponModel &&
+      rig.rightArmBone &&
+      rig.rightForeArmBone &&
+      rig.rightHandBone
+    ) {
+      rig.root.updateMatrixWorld(true);
+      _ikGripW.copy(rig.weaponModel.gripPos);
+      rig.weaponModel.root.localToWorld(_ikGripW);
+
+      // Right elbow pole: outward to operator's right (-X in Spine2), downward (-Y), slightly behind (-Z)
+      _ikRightPoleW.set(-42, -16, -6);
+      rig.spineBone.localToWorld(_ikRightPoleW);
+
+      solveTwoBoneArmIK(
+        rig.rightArmBone,
+        rig.rightForeArmBone,
+        rig.rightHandBone,
+        _ikGripW,
+        _ikRightPoleW
+      );
+
+      if (
+        rig.weaponModel.isTwoHanded &&
+        rig.leftArmBone &&
+        rig.leftForeArmBone &&
+        rig.leftHandBone
+      ) {
+        _ikSuppW.copy(rig.weaponModel.supportPos);
+        rig.weaponModel.root.localToWorld(_ikSuppW);
+
+        // Left elbow pole: outward to operator's left (+X in Spine2), downward (-Y), slightly forward (+Z)
+        _ikLeftPoleW.set(38, -22, 6);
+        rig.spineBone.localToWorld(_ikLeftPoleW);
+
+        solveTwoBoneArmIK(
+          rig.leftArmBone,
+          rig.leftForeArmBone,
+          rig.leftHandBone,
+          _ikSuppW,
+          _ikLeftPoleW
+        );
+      }
+
+      // Gently curl fingers around rifle grip & handguard so hands read as closed combat grips
+      for (const fb of rig.gripFingerBones) {
+        fb.rotation.x += 0.62;
       }
     }
     return;

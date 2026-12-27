@@ -99,7 +99,7 @@ export class MaterialLibrary {
   public readonly rubberMatte: THREE.MeshStandardMaterial;
   public readonly brushedSteel: THREE.MeshStandardMaterial;
   public readonly brass: THREE.MeshStandardMaterial;
-  public readonly scopeGlass: THREE.MeshBasicMaterial;
+  public readonly scopeGlass: THREE.MeshPhysicalMaterial;
   public readonly scopeInnerMatte: THREE.MeshStandardMaterial;
   public readonly accentAmber: THREE.MeshStandardMaterial;
   public readonly shellRed: THREE.MeshStandardMaterial;
@@ -253,19 +253,24 @@ export class MaterialLibrary {
       metalness: 0.94,
     });
 
-    // Realistic anti-reflective multi-coated optical lens glass (subtle emerald-amber sheen, 100% clear sight!)
-    this.scopeGlass = new THREE.MeshBasicMaterial({
-      color: 0x74b8a8,
+    // Realistic multi-coated reflective sapphire optical glass lens (subtle emerald/sky glint, 78% clear sight!)
+    this.scopeGlass = new THREE.MeshPhysicalMaterial({
+      color: 0x0b1f22,
+      roughness: 0.04,
+      metalness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.85,
       transparent: true,
-      opacity: 0.09,
+      opacity: 0.22,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
 
     this.scopeInnerMatte = new THREE.MeshStandardMaterial({
-      color: 0x090b0f,
-      roughness: 0.98,
-      metalness: 0.04,
+      color: 0x10141a,
+      roughness: 0.95,
+      metalness: 0.08,
       side: THREE.DoubleSide,
     });
 
@@ -285,59 +290,63 @@ export class MaterialLibrary {
     this.opticGlowAmber = new THREE.MeshBasicMaterial({ color: 0xffb020, side: THREE.DoubleSide });
     this.opticGlowGreen = new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide });
 
-    // Operator PBR Materials (Ripstop Cordura Normal Map + Kevlar + Reflective Visor)
+    // Operator PBR Materials (Balanced readable Coyote/Ranger tactical tones — never crushed black!)
     this.corduraAttack = new THREE.MeshStandardMaterial({
-      color: 0x26231e,
+      color: 0x5c5346,
       map: fabric.map,
       normalMap: fabric.normalMap,
       normalScale: new THREE.Vector2(0.68, 0.68),
       roughnessMap: fabric.roughnessMap,
-      roughness: 0.92,
-      metalness: 0.02,
-      envMapIntensity: 0.45,
+      roughness: 0.86,
+      metalness: 0.04,
+      envMapIntensity: 0.72,
     });
 
     this.corduraDefense = new THREE.MeshStandardMaterial({
-      color: 0x1b2633,
+      color: 0x3f5368,
       map: fabric.map,
       normalMap: fabric.normalMap,
       normalScale: new THREE.Vector2(0.68, 0.68),
       roughnessMap: fabric.roughnessMap,
-      roughness: 0.9,
-      metalness: 0.03,
-      envMapIntensity: 0.45,
+      roughness: 0.84,
+      metalness: 0.05,
+      envMapIntensity: 0.75,
     });
 
     this.kevlarAttack = new THREE.MeshStandardMaterial({
-      color: 0x2c2721,
+      color: 0x615648,
       normalMap: fabric.normalMap,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughness: 0.78,
-      metalness: 0.12,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.72,
+      metalness: 0.14,
+      envMapIntensity: 0.88,
     });
 
     this.kevlarDefense = new THREE.MeshStandardMaterial({
-      color: 0x1a2634,
+      color: 0x3a4f66,
       normalMap: fabric.normalMap,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughness: 0.74,
-      metalness: 0.14,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.7,
+      metalness: 0.16,
+      envMapIntensity: 0.9,
     });
 
     this.helmetAttack = new THREE.MeshStandardMaterial({
-      color: 0x3b352c,
+      color: 0x6e6253,
       normalMap: stipple.normalMap,
-      normalScale: new THREE.Vector2(0.3, 0.3),
-      roughness: 0.56,
-      metalness: 0.18,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughness: 0.54,
+      metalness: 0.2,
+      envMapIntensity: 1.0,
     });
 
     this.helmetDefense = new THREE.MeshStandardMaterial({
-      color: 0x1d2b3a,
+      color: 0x445b73,
       normalMap: stipple.normalMap,
-      normalScale: new THREE.Vector2(0.3, 0.3),
+      normalScale: new THREE.Vector2(0.32, 0.32),
       roughness: 0.5,
-      metalness: 0.22,
+      metalness: 0.24,
+      envMapIntensity: 1.05,
     });
 
     this.balaclava = new THREE.MeshStandardMaterial({
