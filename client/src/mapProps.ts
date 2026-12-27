@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import type { MapProp, MapTheme, VistaStyle } from '@deadshift/shared';
+import type { MapArchStyle, MapProp, MapTheme, VistaStyle } from '@deadshift/shared';
 import type { MaterialLibrary } from './materials.js';
+import { StaticBatchBuilder } from './meshBatcher.js';
 
 export interface AnimatedMapElement {
   update: (t: number, dt: number) => void;
@@ -27,7 +28,6 @@ function makeCrispSignTexture(
   ctx.fillStyle = bgColor;
   ctx.fillRect(0, 0, c.width, c.height);
 
-  // Double neon/painted border frame
   ctx.strokeStyle = accentColor;
   ctx.lineWidth = 8;
   ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
@@ -65,6 +65,119 @@ function makeCrispSignTexture(
   return tex;
 }
 
+/** High-contrast 512x256 Valorant-style biome street-art / architectural wall mural */
+function makeWallMuralTexture(
+  arch: MapArchStyle,
+  c1: string,
+  c2: string,
+  title?: string
+): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+
+  // Rich atmospheric backdrop
+  const grad = ctx.createLinearGradient(0, 0, 512, 256);
+  grad.addColorStop(0, '#0f172a');
+  grad.addColorStop(1, '#1e293b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Diagonal geometric Valorant color blocks
+  ctx.fillStyle = c1;
+  ctx.beginPath();
+  ctx.moveTo(0, 256);
+  ctx.lineTo(195, 0);
+  ctx.lineTo(295, 0);
+  ctx.lineTo(100, 256);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = c2;
+  ctx.beginPath();
+  ctx.moveTo(315, 0);
+  ctx.lineTo(425, 0);
+  ctx.lineTo(230, 256);
+  ctx.lineTo(120, 256);
+  ctx.closePath();
+  ctx.fill();
+
+  // Iconic Center Emblem per Biome
+  ctx.save();
+  ctx.translate(256, 128);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 74, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  if (arch === 'mediterranean' || arch === 'desert_citadel') {
+    // Stylized radiant sun & sea waves
+    ctx.fillStyle = c1;
+    ctx.beginPath();
+    ctx.arc(0, -14, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = c2;
+    ctx.lineWidth = 8;
+    for (let w = 0; w < 2; w++) {
+      ctx.beginPath();
+      ctx.moveTo(-46, 20 + w * 18);
+      ctx.quadraticCurveTo(-22, 6 + w * 18, 0, 20 + w * 18);
+      ctx.quadraticCurveTo(22, 34 + w * 18, 46, 20 + w * 18);
+      ctx.stroke();
+    }
+  } else if (arch === 'cyber_tokyo') {
+    // Neon Cyber-Koi / Samurai Crest
+    ctx.strokeStyle = c1;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(-42, 22);
+    ctx.lineTo(0, -44);
+    ctx.lineTo(42, 22);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = c2;
+    ctx.beginPath();
+    ctx.arc(0, 4, 18, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Polar / Industrial Compass Star
+    ctx.fillStyle = c1;
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -52);
+      ctx.lineTo(14, -14);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-14, -14);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // Outer crisp frame & bold graphic label
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(10, 10, 492, 236);
+  if (title) {
+    ctx.fillStyle = 'rgba(9, 14, 24, 0.86)';
+    ctx.fillRect(116, 198, 280, 38);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '900 22px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 256, 217, 260);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function makeStripedCanopyTexture(c1: string, c2: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -76,7 +189,6 @@ function makeStripedCanopyTexture(c1: string, c2: string): THREE.CanvasTexture {
     ctx.fillStyle = i % 2 === 0 ? c1 : c2;
     ctx.fillRect(i * sw, 0, sw, c.height);
   }
-  // Subtle fabric fold shadow along bottom hem
   const grad = ctx.createLinearGradient(0, 0, 0, c.height);
   grad.addColorStop(0, 'rgba(0,0,0,0.18)');
   grad.addColorStop(0.5, 'rgba(255,255,255,0.06)');
@@ -144,7 +256,6 @@ function makeVendingFrontTexture(accent: string): THREE.CanvasTexture {
   ctx.font = '900 18px monospace';
   ctx.textAlign = 'center';
   ctx.fillText('CYBER-DRINK', 80, 31);
-  // Illuminated drink display rows
   const colors = ['#38bdf8', '#f472b6', '#4ade80', '#fbbf24', '#fb7185', '#a78bfa'];
   for (let r = 0; r < 4; r++) {
     ctx.fillStyle = '#1e293b';
@@ -154,12 +265,49 @@ function makeVendingFrontTexture(accent: string): THREE.CanvasTexture {
       ctx.fillRect(20 + i * 20, 56 + r * 34, 12, 18);
     }
   }
-  // Dispenser slot
   ctx.fillStyle = '#020617';
   ctx.fillRect(24, 196, 112, 42);
   ctx.strokeStyle = accent;
   ctx.lineWidth = 3;
   ctx.strokeRect(24, 196, 112, 42);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeMetroMapTexture(accent: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 160;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#0b1322';
+  ctx.fillRect(0, 0, 256, 160);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 5;
+  ctx.strokeRect(6, 6, 244, 148);
+  // Stylized glowing metro lines
+  const lines: Array<[string, number, number, number, number]> = [
+    ['#22d3ee', 22, 46, 234, 46],
+    ['#ec4899', 22, 92, 234, 112],
+    ['#facc15', 60, 24, 196, 136],
+  ];
+  for (const [col, x1, y1, x2, y2] of lines) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+  for (const [sx, sy] of [[56, 46], [128, 46], [198, 46], [102, 100], [168, 108]]) {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '900 16px monospace';
+  ctx.fillText('SHIBUYA SKYLINE METRO', 22, 26);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -197,46 +345,126 @@ function makeHelipadTexture(accent: string): THREE.CanvasTexture {
   return tex;
 }
 
+/** Shared material cache per Prop Batch so repeated props merge into single GPU draw calls! */
+interface SharedPropMaterials {
+  darkSteel: THREE.MeshStandardMaterial;
+  galvSteel: THREE.MeshStandardMaterial;
+  woodWarm: THREE.MeshStandardMaterial;
+  woodDark: THREE.MeshStandardMaterial;
+  terracotta: THREE.MeshStandardMaterial;
+  marbleWhite: THREE.MeshStandardMaterial;
+  goldMetal: THREE.MeshStandardMaterial;
+  foliageDark: THREE.MeshStandardMaterial;
+  foliageBright: THREE.MeshStandardMaterial;
+  bougainvillea: THREE.MeshStandardMaterial;
+  sakuraLight: THREE.MeshStandardMaterial;
+  sakuraMid: THREE.MeshStandardMaterial;
+  sakuraDeep: THREE.MeshStandardMaterial;
+  snowMat: THREE.MeshStandardMaterial;
+  sandbagMat: THREE.MeshStandardMaterial;
+  glassCyan: THREE.MeshStandardMaterial;
+  warmLampGlow: THREE.MeshBasicMaterial;
+  cyanGlow: THREE.MeshBasicMaterial;
+  pinkGlow: THREE.MeshBasicMaterial;
+  orangeSafety: THREE.MeshStandardMaterial;
+  whiteReflect: THREE.MeshStandardMaterial;
+  accent1: THREE.MeshStandardMaterial;
+  accent2: THREE.MeshStandardMaterial;
+  byColor: Map<string, THREE.MeshStandardMaterial>;
+  getColored: (hex: string, roughness?: number, metalness?: number) => THREE.MeshStandardMaterial;
+}
+
+function createSharedPropMaterials(theme: MapTheme): SharedPropMaterials {
+  const byColor = new Map<string, THREE.MeshStandardMaterial>();
+  const getColored = (hex: string, roughness = 0.65, metalness = 0.15) => {
+    const k = `${hex}|${roughness.toFixed(2)}|${metalness.toFixed(2)}`;
+    let m = byColor.get(k);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(hex),
+        roughness,
+        metalness,
+      });
+      byColor.set(k, m);
+    }
+    return m;
+  };
+  return {
+    darkSteel: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.72 }),
+    galvSteel: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.38, metalness: 0.72 }),
+    woodWarm: new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.84 }),
+    woodDark: new THREE.MeshStandardMaterial({ color: 0x452716, roughness: 0.88 }),
+    terracotta: new THREE.MeshStandardMaterial({ color: 0xb84a27, roughness: 0.74 }),
+    marbleWhite: new THREE.MeshStandardMaterial({ color: 0xe6ecf2, roughness: 0.24, metalness: 0.08 }),
+    goldMetal: new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.25, metalness: 0.86 }),
+    foliageDark: new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.64, side: THREE.DoubleSide }),
+    foliageBright: new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.58, side: THREE.DoubleSide }),
+    bougainvillea: new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.6 }),
+    sakuraLight: new THREE.MeshStandardMaterial({ color: 0xfbcfe8, roughness: 0.72 }),
+    sakuraMid: new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.75 }),
+    sakuraDeep: new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.78 }),
+    snowMat: new THREE.MeshStandardMaterial({ color: 0xe6f2fa, roughness: 0.72 }),
+    sandbagMat: new THREE.MeshStandardMaterial({ color: 0xb79a6b, roughness: 0.92 }),
+    glassCyan: new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.1, metalness: 0.85 }),
+    warmLampGlow: new THREE.MeshBasicMaterial({ color: 0xffe08a }),
+    cyanGlow: new THREE.MeshBasicMaterial({ color: 0x22d3ee }),
+    pinkGlow: new THREE.MeshBasicMaterial({ color: 0xf472b6 }),
+    orangeSafety: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, metalness: 0.15 }),
+    whiteReflect: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }),
+    accent1: new THREE.MeshStandardMaterial({ color: new THREE.Color(theme.accentPrimary), roughness: 0.45, metalness: 0.25 }),
+    accent2: new THREE.MeshStandardMaterial({ color: new THREE.Color(theme.accentSecondary), roughness: 0.45, metalness: 0.25 }),
+    byColor,
+    getColored,
+  };
+}
+
 /**
- * Builds all 26 rich Valorant/Fortnite Stylized-PBR 3D Biome Props,
- * Wayfinding Murals, Overhead String Lights & Landmark Installations.
+ * Batches ALL static map props on a map into ~20-30 GPU draw calls while preserving
+ * animated landmarks (radar dishes, holo beacons, animated GLSL water pools) live!
+ */
+export function buildAllMapPropsBatched(
+  props: MapProp[],
+  theme: MapTheme,
+  ctx: PropBuildContext
+): THREE.Group {
+  const shared = createSharedPropMaterials(theme);
+  const batch = new StaticBatchBuilder();
+
+  for (const prop of props) {
+    const obj = buildDetailedMapProp(prop, theme, ctx, shared);
+    batch.absorbStaticTree(obj);
+  }
+
+  return batch.build('MapPropsBatched');
+}
+
+/**
+ * Builds all 44 rich Valorant/Fortnite Stylized-PBR 3D Biome Props,
+ * Street Furniture, Overhead Cables, Murals, Vehicles & Landmark Installations.
  */
 export function buildDetailedMapProp(
   prop: MapProp,
   theme: MapTheme,
-  ctx: PropBuildContext
+  ctx: PropBuildContext,
+  shared?: SharedPropMaterials
 ): THREE.Object3D {
+  const sm = shared ?? createSharedPropMaterials(theme);
   const g = new THREE.Group();
   const sc = prop.scale ?? 1;
   g.position.set(prop.pos.x, prop.pos.y, prop.pos.z);
   if (prop.rotY) g.rotation.y = prop.rotY;
   g.scale.setScalar(sc);
 
-  const darkSteel = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.42,
-    metalness: 0.72,
-  });
+  const arch: MapArchStyle = theme.archStyle ?? 'industrial_ruhr';
+  const darkSteel = sm.darkSteel;
 
   // ---------------------------------------------------------------------------
-  // 1. BOTANICAL PROPS (PALM, SAKURA, PINE, CYPRESS, MARBLE PLANTER)
+  // 1. BOTANICAL PROPS (PALM, SAKURA, PINE, CYPRESS, MARBLE PLANTER, HANGING VINES)
   // ---------------------------------------------------------------------------
   if (prop.kind === 'palm_tree') {
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.88 });
-    const leafDark = new THREE.MeshStandardMaterial({
-      color: 0x15803d,
-      roughness: 0.62,
-      side: THREE.DoubleSide,
-    });
-    const leafBright = new THREE.MeshStandardMaterial({
-      color: 0x22c55e,
-      roughness: 0.58,
-      side: THREE.DoubleSide,
-    });
-    // Stone planter base ring
     const baseRing = new THREE.Mesh(
       new THREE.CylinderGeometry(0.62, 0.72, 0.34, 10),
-      new THREE.MeshStandardMaterial({ color: 0x5c4738, roughness: 0.85 })
+      sm.woodDark
     );
     baseRing.position.y = 0.17;
     g.add(baseRing);
@@ -245,7 +473,7 @@ export function buildDetailedMapProp(
     for (let i = 0; i < 7; i++) {
       const seg = new THREE.Mesh(
         new THREE.CylinderGeometry(0.18 - i * 0.014, 0.24 - i * 0.015, 0.72, 8),
-        trunkMat
+        sm.woodWarm
       );
       topX = Math.sin(i * 0.22) * 0.32;
       seg.position.set(topX, 0.48 + i * 0.65, 0);
@@ -254,15 +482,12 @@ export function buildDetailedMapProp(
       g.add(seg);
     }
     const topY = 4.95;
-    // Cluster of coconuts
-    const cocoMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 });
     for (let c = 0; c < 4; c++) {
       const ca = (c / 4) * Math.PI * 2;
-      const coco = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), cocoMat);
+      const coco = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), sm.woodDark);
       coco.position.set(topX + Math.cos(ca) * 0.2, topY - 0.15, Math.sin(ca) * 0.2);
       g.add(coco);
     }
-    // 10 layered arched fronds (inner sunlit + outer deep emerald!)
     for (let f = 0; f < 10; f++) {
       const a = (f / 10) * Math.PI * 2 + (f % 2) * 0.18;
       const inner = f % 2 === 0;
@@ -271,7 +496,7 @@ export function buildDetailedMapProp(
       pivot.rotation.y = a;
       const frond1 = new THREE.Mesh(
         new THREE.ConeGeometry(0.46, 1.85, 5),
-        inner ? leafBright : leafDark
+        inner ? sm.foliageBright : sm.foliageDark
       );
       frond1.scale.set(1.0, 1.0, 0.18);
       frond1.position.set(0.85, inner ? 0.18 : -0.05, 0);
@@ -281,33 +506,27 @@ export function buildDetailedMapProp(
       g.add(pivot);
     }
   } else if (prop.kind === 'sakura_tree') {
-    const barkMat = new THREE.MeshStandardMaterial({ color: 0x3b261d, roughness: 0.9 });
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.34, 2.5, 9), barkMat);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.34, 2.5, 9), sm.woodDark);
     trunk.position.y = 1.25;
     trunk.castShadow = true;
     g.add(trunk);
-    // Sculpted dark branching limbs
     for (const [bx, bz, rz, rx] of [
       [-0.45, 0.18, 0.55, 0.2],
       [0.48, -0.15, -0.52, -0.18],
       [0.05, 0.42, 0.12, -0.48],
     ]) {
-      const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 1.35, 7), barkMat);
+      const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 1.35, 7), sm.woodDark);
       limb.position.set(bx, 2.45, bz);
       limb.rotation.set(rx, 0, rz);
       g.add(limb);
     }
-    // Layered multi-tone Sakura blossom clouds (deep rose shadow underside + bright pink crown!)
-    const pinkLight = new THREE.MeshStandardMaterial({ color: 0xfbcfe8, roughness: 0.72 });
-    const pinkMid = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.75 });
-    const pinkDeep = new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.78 });
     for (const [bx, by, bz, br, mat] of [
-      [0, 3.45, 0, 1.45, pinkLight],
-      [-1.05, 2.95, 0.45, 1.08, pinkMid],
-      [1.05, 3.05, -0.4, 1.12, pinkMid],
-      [0.25, 3.85, 0.7, 0.98, pinkLight],
-      [-0.5, 2.65, -0.75, 0.88, pinkDeep],
-      [0.75, 2.65, 0.65, 0.86, pinkDeep],
+      [0, 3.45, 0, 1.45, sm.sakuraLight],
+      [-1.05, 2.95, 0.45, 1.08, sm.sakuraMid],
+      [1.05, 3.05, -0.4, 1.12, sm.sakuraMid],
+      [0.25, 3.85, 0.7, 0.98, sm.sakuraLight],
+      [-0.5, 2.65, -0.75, 0.88, sm.sakuraDeep],
+      [0.75, 2.65, 0.65, 0.86, sm.sakuraDeep],
     ] as Array<[number, number, number, number, THREE.Material]>) {
       const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 1), mat);
       crown.position.set(bx, by, bz);
@@ -315,89 +534,85 @@ export function buildDetailedMapProp(
       crown.castShadow = true;
       g.add(crown);
     }
-    // Hanging glowing Japanese paper lantern under branch!
-    const lantern = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffb703 })
-    );
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), sm.warmLampGlow);
     lantern.scale.set(0.85, 1.25, 0.85);
     lantern.position.set(0.82, 2.25, 0.35);
     g.add(lantern);
   } else if (prop.kind === 'pine_tree') {
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.28, 1.8, 8),
-      new THREE.MeshStandardMaterial({ color: 0x452c1a, roughness: 0.92 })
-    );
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 1.8, 8), sm.woodDark);
     trunk.position.y = 0.9;
     g.add(trunk);
-    const pineDark = new THREE.MeshStandardMaterial({ color: 0x0f4c45, roughness: 0.84 });
-    const snowCap = new THREE.MeshStandardMaterial({ color: 0xe6f2fa, roughness: 0.72 });
+    const pineDark = sm.getColored('#0f4c45', 0.84, 0.04);
     for (let i = 0; i < 4; i++) {
       const r = 1.65 - i * 0.32;
       const y = 1.85 + i * 1.05;
       const bough = new THREE.Mesh(new THREE.ConeGeometry(r, 1.75, 8), pineDark);
       bough.position.y = y;
       bough.castShadow = true;
-      const snow = new THREE.Mesh(new THREE.ConeGeometry(r * 0.78, 0.95, 8), snowCap);
+      const snow = new THREE.Mesh(new THREE.ConeGeometry(r * 0.78, 0.95, 8), sm.snowMat);
       snow.position.y = y + 0.48;
       g.add(bough, snow);
     }
   } else if (prop.kind === 'cypress_tree') {
-    const pot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.36, 0.65, 10),
-      new THREE.MeshStandardMaterial({ color: 0xb4532a, roughness: 0.78 })
-    );
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.36, 0.65, 10), sm.terracotta);
     pot.position.y = 0.325;
     pot.castShadow = true;
-    const foli1 = new THREE.Mesh(
-      new THREE.ConeGeometry(0.56, 3.8, 9),
-      new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.76 })
-    );
+    const foli1 = new THREE.Mesh(new THREE.ConeGeometry(0.56, 3.8, 9), sm.foliageDark);
     foli1.position.y = 2.45;
     foli1.castShadow = true;
-    const foli2 = new THREE.Mesh(
-      new THREE.ConeGeometry(0.42, 2.2, 8),
-      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.72 })
-    );
+    const foli2 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.2, 8), sm.foliageBright);
     foli2.position.y = 3.65;
     g.add(pot, foli1, foli2);
   } else if (prop.kind === 'marble_planter') {
-    const box = new THREE.Mesh(
-      new THREE.BoxGeometry(1.75, 0.78, 1.75),
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.08 })
-    );
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.78, 1.75), sm.marbleWhite);
     box.position.y = 0.39;
     box.castShadow = true;
     box.receiveShadow = true;
-    const rim = new THREE.Mesh(
-      new THREE.BoxGeometry(1.88, 0.1, 1.88),
-      new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.28, metalness: 0.82 })
-    );
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.1, 1.88), sm.goldMetal);
     rim.position.y = 0.78;
-    const soil = new THREE.Mesh(
-      new THREE.BoxGeometry(1.58, 0.06, 1.58),
-      new THREE.MeshStandardMaterial({ color: 0x3b2f26, roughness: 0.95 })
-    );
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.06, 1.58), sm.woodDark);
     soil.position.y = 0.76;
     g.add(box, rim, soil);
-    const leafMat = new THREE.MeshStandardMaterial({
-      color: 0x16a34a,
-      roughness: 0.55,
-      side: THREE.DoubleSide,
-    });
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.25, 4), leafMat);
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.25, 4), i % 2 === 0 ? sm.foliageBright : sm.foliageDark);
       blade.scale.set(1, 1, 0.18);
       blade.position.set(Math.cos(a) * 0.34, 1.25, Math.sin(a) * 0.34);
       blade.rotation.y = -a;
       blade.rotation.z = -0.58;
       g.add(blade);
     }
+  } else if (prop.kind === 'hanging_vines') {
+    // Organic lush cascading ivy & bougainvillea curtain draping down cornices & arches!
+    const w = prop.size?.x ?? 2.8;
+    const drop = prop.size?.y ?? 2.1;
+    const flowerMat = prop.color ? sm.getColored(prop.color, 0.62, 0.04) : sm.bougainvillea;
+    const strands = 5;
+    for (let s = 0; s < strands; s++) {
+      const fx = -w * 0.45 + (s / (strands - 1)) * (w * 0.9);
+      const len = drop * (0.58 + ((s * 7) % 3) * 0.21);
+      const nodes = 5;
+      for (let n = 0; n < nodes; n++) {
+        const t = n / (nodes - 1);
+        const rad = 0.24 - t * 0.11;
+        const leaf = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(rad, 0),
+          (s + n) % 2 === 0 ? sm.foliageDark : sm.foliageBright
+        );
+        leaf.position.set(fx + Math.sin(n * 1.4 + s) * 0.12, -t * len, Math.cos(n * 1.1) * 0.08);
+        leaf.scale.set(1.2, 1.35, 0.65);
+        g.add(leaf);
+        if ((s + n) % 3 === 1) {
+          const bloom = new THREE.Mesh(new THREE.DodecahedronGeometry(rad * 0.68, 0), flowerMat);
+          bloom.position.set(fx + 0.11, -t * len + 0.06, 0.14);
+          g.add(bloom);
+        }
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
-  // 2. OVERHEAD ENVIRONMENTAL STORYTELLING (LIGHTS, LANTERNS, BANNERS, CRANES!)
+  // 2. OVERHEAD ENVIRONMENTAL STORYTELLING (LIGHTS, LANTERNS, BANNERS, CABLES, CRANES!)
   // ---------------------------------------------------------------------------
   else if (prop.kind === 'string_lights' || prop.kind === 'lantern_string') {
     const start = new THREE.Vector3(0, 0, 0);
@@ -419,46 +634,76 @@ export function buildDetailedMapProp(
       pts.push(p);
     }
     const curve = new THREE.CatmullRomCurve3(pts);
-    const wire = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 18, 0.024, 5, false),
-      darkSteel
-    );
+    const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.024, 5, false), darkSteel);
     g.add(wire);
 
     const isLantern = prop.kind === 'lantern_string';
     const bulbCount = Math.max(5, Math.min(12, Math.floor(dist / (isLantern ? 1.55 : 1.05))));
-    const c1 = new THREE.Color(prop.color ?? (isLantern ? '#f43f5e' : '#fde047'));
-    const c2 = new THREE.Color(prop.secondaryColor ?? (isLantern ? '#fbbf24' : '#ffedd5'));
-    const mat1 = new THREE.MeshBasicMaterial({ color: c1 });
-    const mat2 = new THREE.MeshBasicMaterial({ color: c2 });
+    const mat1 = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(prop.color ?? (isLantern ? '#f43f5e' : '#fde047')),
+    });
+    const mat2 = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(prop.secondaryColor ?? (isLantern ? '#fbbf24' : '#ffedd5')),
+    });
 
     for (let i = 1; i < bulbCount; i++) {
       const f = i / bulbCount;
       const bp = curve.getPoint(f);
       if (isLantern) {
-        const lan = new THREE.Mesh(
-          new THREE.SphereGeometry(0.21, 10, 8),
-          i % 2 === 0 ? mat1 : mat2
-        );
+        const lan = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), i % 2 === 0 ? mat1 : mat2);
         lan.scale.set(0.85, 1.32, 0.85);
         lan.position.set(bp.x, bp.y - 0.28, bp.z);
         const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 8), darkSteel);
         cap.position.set(bp.x, bp.y - 0.05, bp.z);
         g.add(lan, cap);
       } else {
-        const bulb = new THREE.Mesh(
-          new THREE.SphereGeometry(0.09, 8, 6),
-          i % 2 === 0 ? mat1 : mat2
-        );
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), i % 2 === 0 ? mat1 : mat2);
         bulb.position.set(bp.x, bp.y - 0.11, bp.z);
         g.add(bulb);
       }
     }
+  } else if (prop.kind === 'power_cables') {
+    // 3-strand catenary overhead Valorant street power-cable bundle with ceramic insulators!
+    const end = prop.endPos
+      ? new THREE.Vector3(
+          prop.endPos.x - prop.pos.x,
+          prop.endPos.y - prop.pos.y,
+          prop.endPos.z - prop.pos.z
+        )
+      : new THREE.Vector3(12, 0, 0);
+    const dist = end.length();
+    const perp = new THREE.Vector3(-end.z, 0, end.x).normalize();
+
+    for (let s = -1; s <= 1; s++) {
+      const sag = Math.min(1.35, dist * (0.075 + Math.abs(s) * 0.02));
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 10; i++) {
+        const f = i / 10;
+        const p = end.clone().multiplyScalar(f);
+        p.x += perp.x * s * 0.24;
+        p.z += perp.z * s * 0.24;
+        p.y += s * 0.14 - Math.sin(f * Math.PI) * sag;
+        pts.push(p);
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.022, 5, false), darkSteel));
+    }
+    // End tension brackets + white ceramic insulators
+    for (const anchor of [new THREE.Vector3(0, 0, 0), end]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.56, 0.72), darkSteel);
+      bar.position.copy(anchor);
+      bar.rotation.y = Math.atan2(end.x, end.z);
+      g.add(bar);
+      for (const s of [-0.24, 0, 0.24]) {
+        const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 6), sm.whiteReflect);
+        ins.position.set(anchor.x + perp.x * s, anchor.y + s * 0.5, anchor.z + perp.z * s);
+        g.add(ins);
+      }
+    }
   } else if (prop.kind === 'banner_flag') {
-    const col1 = new THREE.Color(prop.color ?? theme.accentPrimary);
-    const col2 = new THREE.Color(prop.secondaryColor ?? theme.accentSecondary);
+    const m1 = prop.color ? sm.getColored(prop.color, 0.72, 0.05) : sm.accent1;
+    const m2 = prop.secondaryColor ? sm.getColored(prop.secondaryColor, 0.72, 0.05) : sm.accent2;
     if (prop.endPos) {
-      // Overhead triangular festive pennant garland across street!
       const end = new THREE.Vector3(
         prop.endPos.x - prop.pos.x,
         prop.endPos.y - prop.pos.y,
@@ -469,8 +714,6 @@ export function buildDetailedMapProp(
       const count = Math.max(6, Math.min(14, Math.floor(dist / 0.85)));
       const dir = end.clone().normalize();
       const yaw = Math.atan2(dir.x, dir.z);
-      const m1 = new THREE.MeshStandardMaterial({ color: col1, roughness: 0.72, side: THREE.DoubleSide });
-      const m2 = new THREE.MeshStandardMaterial({ color: col2, roughness: 0.72, side: THREE.DoubleSide });
       for (let i = 1; i < count; i++) {
         const f = i / count;
         const p = end.clone().multiplyScalar(f);
@@ -482,36 +725,24 @@ export function buildDetailedMapProp(
         g.add(flag);
       }
     } else {
-      // Vertical hanging architectural wall banner tapestry
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.35, 8), darkSteel);
       bar.rotation.z = Math.PI / 2;
-      const cloth = new THREE.Mesh(
-        new THREE.BoxGeometry(1.05, 2.35, 0.04),
-        new THREE.MeshStandardMaterial({ color: col1, roughness: 0.78 })
-      );
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.35, 0.04), m1);
       cloth.position.y = -1.2;
       cloth.castShadow = true;
-      const stripe = new THREE.Mesh(
-        new THREE.BoxGeometry(1.07, 0.28, 0.055),
-        new THREE.MeshStandardMaterial({ color: col2, roughness: 0.5 })
-      );
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.07, 0.28, 0.055), m2);
       stripe.position.y = -1.78;
       g.add(bar, cloth, stripe);
     }
   } else if (prop.kind === 'gantry_crane') {
     const span = prop.size?.x ?? 18;
-    const craneYellow = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(prop.color ?? '#eab308'),
-      roughness: 0.42,
-      metalness: 0.55,
-    });
+    const craneYellow = sm.getColored(prop.color ?? '#eab308', 0.42, 0.55);
     for (const gz of [-0.55, 0.55]) {
       const girder = new THREE.Mesh(new THREE.BoxGeometry(span, 0.72, 0.32), craneYellow);
       girder.position.z = gz;
       girder.castShadow = true;
       g.add(girder);
     }
-    // Trolley winch & hanging steel hook
     const trolley = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 1.55), darkSteel);
     trolley.position.set(span * 0.12, -0.35, 0);
     const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.2, 6), darkSteel);
@@ -521,30 +752,29 @@ export function buildDetailedMapProp(
     g.add(trolley, cable, hookBlock);
   } else if (prop.kind === 'vent_duct') {
     const sz = prop.size ?? { x: 8, y: 0.65, z: 0.8 };
-    const ductMat = new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      roughness: 0.36,
-      metalness: 0.78,
-    });
-    const duct = new THREE.Mesh(new THREE.BoxGeometry(sz.x, sz.y, sz.z), ductMat);
+    const duct = new THREE.Mesh(new THREE.BoxGeometry(sz.x, sz.y, sz.z), sm.galvSteel);
     duct.castShadow = true;
     g.add(duct);
     const ribs = Math.max(2, Math.floor(Math.max(sz.x, sz.z) / 2.2));
     const alongX = sz.x >= sz.z;
     for (let i = 0; i <= ribs; i++) {
-      const off = ((i / ribs) - 0.5) * (alongX ? sz.x : sz.z);
+      const off = i / ribs - 0.5;
+      const posOff = off * (alongX ? sz.x : sz.z);
       const flange = new THREE.Mesh(
         new THREE.BoxGeometry(alongX ? 0.12 : sz.x + 0.1, sz.y + 0.1, alongX ? sz.z + 0.1 : 0.12),
         darkSteel
       );
-      flange.position.set(alongX ? off : 0, 0, alongX ? 0 : off);
+      flange.position.set(alongX ? posOff : 0, 0, alongX ? 0 : posOff);
       g.add(flange);
     }
   } else if (prop.kind === 'pipe_cluster') {
     const len = prop.size?.x ?? 6;
-    const pCol = new THREE.Color(prop.color ?? '#ea580c');
-    const pMat = new THREE.MeshStandardMaterial({ color: pCol, roughness: 0.42, metalness: 0.68 });
-    for (const [py, r] of [[-0.22, 0.1], [0, 0.13], [0.24, 0.09]]) {
+    const pMat = sm.getColored(prop.color ?? '#ea580c', 0.42, 0.68);
+    for (const [py, r] of [
+      [-0.22, 0.1],
+      [0, 0.13],
+      [0.24, 0.09],
+    ]) {
       const pipe = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), pMat);
       pipe.rotation.z = Math.PI / 2;
       pipe.position.y = py;
@@ -552,11 +782,7 @@ export function buildDetailedMapProp(
     }
   } else if (prop.kind === 'glass_pergola') {
     const sz = prop.size ?? { x: 6.5, y: 3.4, z: 4.0 };
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(prop.color ?? '#ca8a04'),
-      roughness: 0.25,
-      metalness: 0.85,
-    });
+    const goldMat = prop.color ? sm.getColored(prop.color, 0.25, 0.85) : sm.goldMetal;
     for (const px of [-sz.x * 0.48, sz.x * 0.48]) {
       for (const pz of [-sz.z * 0.48, sz.z * 0.48]) {
         const col = new THREE.Mesh(new THREE.BoxGeometry(0.18, sz.y, 0.18), goldMat);
@@ -591,13 +817,8 @@ export function buildDetailedMapProp(
   // 3. ARCHITECTURAL LANDMARKS, SIGNS & STREET SET-DRESSING
   // ---------------------------------------------------------------------------
   else if (prop.kind === 'archway') {
-    const mainCol = new THREE.Color(prop.color ?? theme.accentPrimary);
-    const stoneMat = new THREE.MeshStandardMaterial({ color: mainCol, roughness: 0.55, metalness: 0.18 });
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(theme.plinthColor ?? '#2b3648'),
-      roughness: 0.65,
-      metalness: 0.25,
-    });
+    const stoneMat = prop.color ? sm.getColored(prop.color, 0.55, 0.18) : sm.accent1;
+    const trimMat = sm.getColored(theme.plinthColor ?? '#2b3648', 0.65, 0.25);
     for (const px of [-2.35, 2.35]) {
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.95), trimMat);
       base.position.set(px, 0.325, 0);
@@ -614,10 +835,7 @@ export function buildDetailedMapProp(
     const cornice = new THREE.Mesh(new THREE.BoxGeometry(6.35, 0.22, 1.15), trimMat);
     cornice.position.y = 4.96;
     cornice.castShadow = true;
-    const keystone = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 0.85, 1.05),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(theme.accentSecondary), roughness: 0.4 })
-    );
+    const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.85, 1.05), sm.accent2);
     keystone.position.y = 4.58;
     g.add(lintel, cornice, keystone);
   } else if (prop.kind === 'awning') {
@@ -625,20 +843,13 @@ export function buildDetailedMapProp(
       prop.color ?? theme.accentPrimary,
       prop.secondaryColor ?? '#f8fafc'
     );
+    const awMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.74 });
     const w = prop.size?.x ?? 3.8;
-    const canopy = new THREE.Mesh(
-      new THREE.BoxGeometry(w, 0.1, 1.65),
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.74 })
-    );
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, 1.65), awMat);
     canopy.rotation.x = 0.28;
     canopy.castShadow = true;
-    // Decorative scalloped valance front edge
-    const valance = new THREE.Mesh(
-      new THREE.BoxGeometry(w, 0.28, 0.06),
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.74 })
-    );
+    const valance = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, 0.06), awMat);
     valance.position.set(0, -0.34, 0.78);
-    // Wrought-iron side support brackets
     for (const bx of [-w * 0.46, w * 0.46]) {
       const strut = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.65), darkSteel);
       strut.position.set(bx, -0.25, 0);
@@ -646,18 +857,17 @@ export function buildDetailedMapProp(
     }
     g.add(canopy, valance);
   } else if (prop.kind === 'market_stall') {
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.82 });
     const tex = makeStripedCanopyTexture(
       prop.color ?? '#c2522d',
       prop.secondaryColor ?? '#fef3c7'
     );
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.95, 1.25), woodMat);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.95, 1.25), sm.woodWarm);
     counter.position.y = 0.475;
     counter.castShadow = true;
     g.add(counter);
     for (const px of [-1.45, 1.45]) {
       for (const pz of [-0.55, 0.55]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.55, 0.1), woodMat);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.55, 0.1), sm.woodDark);
         post.position.set(px, 1.28, pz);
         g.add(post);
       }
@@ -670,11 +880,14 @@ export function buildDetailedMapProp(
     roof.rotation.x = 0.18;
     roof.castShadow = true;
     g.add(roof);
-    // Vibrant spice baskets / produce crates on counter
-    for (const [cx, col] of [[-0.9, 0xd97706], [0, 0xdc2626], [0.9, 0x0d9488]] as Array<[number, number]>) {
+    for (const [cx, col] of [
+      [-0.9, '#d97706'],
+      [0, '#dc2626'],
+      [0.9, '#0d9488'],
+    ] as Array<[number, string]>) {
       const bowl = new THREE.Mesh(
         new THREE.CylinderGeometry(0.32, 0.24, 0.26, 10),
-        new THREE.MeshStandardMaterial({ color: col, roughness: 0.65 })
+        sm.getColored(col, 0.65, 0.05)
       );
       bowl.position.set(cx, 1.08, 0);
       g.add(bowl);
@@ -710,23 +923,33 @@ export function buildDetailedMapProp(
       prop.color ?? theme.accentPrimary,
       prop.secondaryColor ?? '#0d1522'
     );
-    const w = prop.size?.x ?? 2.8;
-    const h = prop.size?.y ?? 0.88;
+    const w = prop.size?.x ?? 2.6;
+    const h = prop.size?.y ?? 0.76;
     const backing = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, h + 0.1, 0.07), darkSteel);
-    const face = new THREE.Mesh(
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+    face.position.z = 0.042;
+    g.add(backing, face);
+  } else if (prop.kind === 'wall_mural') {
+    // Large hand-styled Valorant street-art / geometric fresco mural canvas!
+    const w = prop.size?.x ?? 3.6;
+    const h = prop.size?.y ?? 1.85;
+    const tex = makeWallMuralTexture(
+      arch,
+      prop.color ?? theme.accentPrimary,
+      prop.secondaryColor ?? theme.accentSecondary,
+      prop.label
+    );
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, h + 0.14, 0.06), darkSteel);
+    const canvasMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
       new THREE.MeshBasicMaterial({ map: tex })
     );
-    face.position.z = 0.042;
-    g.add(backing, face);
+    canvasMesh.position.z = 0.036;
+    g.add(frame, canvasMesh);
   } else if (prop.kind === 'vending_machine') {
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(1.15, 2.15, 0.78),
-      new THREE.MeshStandardMaterial({
-        color: new THREE.Color(prop.color ?? '#1e293b'),
-        roughness: 0.32,
-        metalness: 0.65,
-      })
+      sm.getColored(prop.color ?? '#1e293b', 0.32, 0.65)
     );
     body.position.y = 1.075;
     body.castShadow = true;
@@ -738,16 +961,10 @@ export function buildDetailedMapProp(
     front.position.set(0, 1.08, 0.405);
     g.add(body, front);
   } else if (prop.kind === 'ac_unit') {
-    const box = new THREE.Mesh(
-      new THREE.BoxGeometry(1.35, 0.86, 0.68),
-      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.52, metalness: 0.55 })
-    );
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.86, 0.68), sm.galvSteel);
     box.position.y = 0.43;
     box.castShadow = true;
-    const grille = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.32, 0.08, 14),
-      darkSteel
-    );
+    const grille = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 14), darkSteel);
     grille.rotation.x = Math.PI / 2;
     grille.position.set(-0.22, 0.44, 0.34);
     g.add(box, grille);
@@ -760,7 +977,7 @@ export function buildDetailedMapProp(
       new THREE.MeshStandardMaterial({
         color: col,
         emissive: col,
-        emissiveIntensity: 0.75,
+        emissiveIntensity: 0.78,
         roughness: 0.16,
         metalness: 0.25,
       })
@@ -774,17 +991,13 @@ export function buildDetailedMapProp(
     collarMid.position.y = 1.55;
     g.add(pedestal, glassTank, capTop, collarMid);
   } else if (prop.kind === 'barrel_stack') {
-    const c1 = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(prop.color ?? '#b45309'),
-      roughness: 0.45,
-      metalness: 0.65,
-    });
-    const c2 = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(prop.secondaryColor ?? '#1d4ed8'),
-      roughness: 0.45,
-      metalness: 0.65,
-    });
-    for (const [bx, bz, m] of [[-0.38, 0, c1], [0.38, 0.12, c2], [0, -0.58, c1]] as Array<[number, number, THREE.Material]>) {
+    const c1 = sm.getColored(prop.color ?? '#b45309', 0.45, 0.65);
+    const c2 = sm.getColored(prop.secondaryColor ?? '#1d4ed8', 0.45, 0.65);
+    for (const [bx, bz, m] of [
+      [-0.38, 0, c1],
+      [0.38, 0.12, c2],
+      [0, -0.58, c1],
+    ] as Array<[number, number, THREE.Material]>) {
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.96, 12), m);
       drum.position.set(bx, 0.48, bz);
       drum.castShadow = true;
@@ -805,6 +1018,7 @@ export function buildDetailedMapProp(
     const surf = new THREE.Mesh(new THREE.PlaneGeometry(sz.x, sz.z), wMat);
     surf.rotation.x = -Math.PI / 2;
     surf.position.y = sz.y * 0.5;
+    surf.userData.noBatch = true;
     g.add(surf);
   } else if (prop.kind === 'holo_beacon') {
     const col = new THREE.Color(prop.color ?? theme.accentPrimary);
@@ -817,11 +1031,20 @@ export function buildDetailedMapProp(
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.06;
 
+    const dynPivot = new THREE.Group();
+    dynPivot.userData.dynamic = true;
     const orbitRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.75, 0.035, 8, 28),
       new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.78 })
     );
     orbitRing.position.y = 2.6;
+    const badgeTex = makeCrispSignTexture(`SITE ${prop.label ?? 'A'}`, prop.color ?? theme.accentPrimary);
+    const badge = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.85, 0.58),
+      new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true, side: THREE.DoubleSide })
+    );
+    badge.position.y = 3.55;
+    dynPivot.add(orbitRing, badge);
 
     const beam = new THREE.Mesh(
       new THREE.ConeGeometry(0.95, 4.4, 18, 1, true),
@@ -835,13 +1058,7 @@ export function buildDetailedMapProp(
       })
     );
     beam.position.y = 2.25;
-
-    const badgeTex = makeCrispSignTexture(`SITE ${prop.label ?? 'A'}`, prop.color ?? theme.accentPrimary);
-    const badge = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.85, 0.58),
-      new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true, side: THREE.DoubleSide })
-    );
-    badge.position.y = 3.55;
+    beam.userData.noBatch = true;
 
     ctx.animated.push({
       update: (t) => {
@@ -850,7 +1067,7 @@ export function buildDetailedMapProp(
         badge.rotation.y = t * 0.45;
       },
     });
-    g.add(pad, ring, orbitRing, beam, badge);
+    g.add(pad, ring, dynPivot, beam);
   } else if (prop.kind === 'helipad') {
     const tex = makeHelipadTexture(prop.color ?? '#eab308');
     const pad = new THREE.Mesh(
@@ -859,11 +1076,9 @@ export function buildDetailedMapProp(
     );
     pad.rotation.x = -Math.PI / 2;
     g.add(pad);
-    // 8 perimeter aviation LED beacons
-    const ledMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const led = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), ledMat);
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), sm.cyanGlow);
       led.position.set(Math.cos(a) * 4.5, 0.08, Math.sin(a) * 4.5);
       g.add(led);
     }
@@ -872,15 +1087,12 @@ export function buildDetailedMapProp(
     mast.position.y = 1.1;
     const pivot = new THREE.Group();
     pivot.position.y = 2.2;
+    pivot.userData.dynamic = true;
     const dish = new THREE.Mesh(
       new THREE.SphereGeometry(2.15, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
-      new THREE.MeshStandardMaterial({
-        color: new THREE.Color(prop.color ?? '#e2e8f0'),
-        roughness: 0.35,
-        metalness: 0.45,
-        side: THREE.DoubleSide,
-      })
+      sm.getColored(prop.color ?? '#e2e8f0', 0.35, 0.45)
     );
+    dish.material.side = THREE.DoubleSide;
     dish.rotation.x = -0.68;
     const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.45, 6), darkSteel);
     feed.position.set(0, 0.45, 0.52);
@@ -899,12 +1111,444 @@ export function buildDetailedMapProp(
     g.add(mast, pivot);
   }
 
+  // ---------------------------------------------------------------------------
+  // 4. DEADSHIFT v7 — 18 NEW SIGNATURE VALORANT SET-DRESSING PROPS!
+  // ---------------------------------------------------------------------------
+  else if (prop.kind === 'cafe_table') {
+    // Mediterranean / Penthouse bistro table + espresso cups + 2 chairs + striped umbrella!
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.24, 0.78, 10), darkSteel);
+    ped.position.y = 0.39;
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.06, 16), sm.marbleWhite);
+    top.position.y = 0.79;
+    top.castShadow = true;
+    // Two little espresso cups on the table!
+    for (const [ex, ez] of [[-0.18, 0.12], [0.2, -0.1]]) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.07, 8), sm.whiteReflect);
+      cup.position.set(ex, 0.855, ez);
+      g.add(cup);
+    }
+    // 2 Wrought-iron bistro chairs
+    for (const side of [-1, 1]) {
+      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 10), sm.terracotta);
+      seat.position.set(side * 0.72, 0.46, 0);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.46, 0.4), darkSteel);
+      back.position.set(side * 0.92, 0.68, 0);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.14, 0.46, 6), darkSteel);
+      leg.position.set(side * 0.72, 0.23, 0);
+      g.add(seat, back, leg);
+    }
+    // Tall sun umbrella with striped fabric canopy
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 2.45, 8), sm.woodWarm);
+    pole.position.y = 1.24;
+    const umbTex = makeStripedCanopyTexture(
+      prop.color ?? theme.accentPrimary,
+      prop.secondaryColor ?? '#f8fafc'
+    );
+    const canopy = new THREE.Mesh(
+      new THREE.ConeGeometry(1.38, 0.48, 10),
+      new THREE.MeshStandardMaterial({ map: umbTex, roughness: 0.72, side: THREE.DoubleSide })
+    );
+    canopy.position.y = 2.42;
+    canopy.castShadow = true;
+    g.add(ped, top, pole, canopy);
+  } else if (prop.kind === 'street_lamp') {
+    // Biome-adapted architectural street lamp with warm/cyan glowing lantern & halo!
+    const h = 4.2;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.65, 8), darkSteel);
+    base.position.y = 0.325;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.11, h, 8), darkSteel);
+    pole.position.y = h * 0.5 + 0.2;
+    pole.castShadow = true;
+    g.add(base, pole);
+
+    if (arch === 'cyber_tokyo' || arch === 'arctic_tech') {
+      // Sleek cantilevered twin-head street/floodlight arm
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.09, 0.12), darkSteel);
+      arm.position.set(0.55, h + 0.15, 0);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.28), darkSteel);
+      head.position.set(1.05, h + 0.12, 0);
+      const glow = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.05, 0.22),
+        arch === 'cyber_tokyo' ? sm.cyanGlow : sm.warmLampGlow
+      );
+      glow.position.set(1.05, h + 0.04, 0);
+      g.add(arm, head, glow);
+    } else {
+      // Classic ornate double-arm Mediterranean / Arabian / Luxury lantern lamppost!
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.07, 0.07), darkSteel);
+      cross.position.y = h + 0.05;
+      g.add(cross);
+      for (const sx of [-0.52, 0.52]) {
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), sm.warmLampGlow);
+        globe.position.set(sx, h + 0.24, 0);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 6), darkSteel);
+        cap.position.set(sx, h + 0.42, 0);
+        g.add(globe, cap);
+      }
+    }
+  } else if (prop.kind === 'ramen_stall') {
+    // Iconic Valorant Split Cyber-Tokyo Ramen Booth with Noren curtains, lanterns & counter!
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.0, 1.15), sm.woodWarm);
+    counter.position.y = 0.5;
+    counter.castShadow = true;
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.75, 0.14), sm.woodDark);
+    backWall.position.set(0, 1.38, -0.58);
+    g.add(counter, backWall);
+    for (const px of [-1.52, 1.52]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.75, 0.12), sm.woodDark);
+      post.position.set(px, 1.38, 0.52);
+      g.add(post);
+    }
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.16, 1.65), darkSteel);
+    roof.position.set(0, 2.76, 0.05);
+    roof.rotation.x = 0.15;
+    roof.castShadow = true;
+    g.add(roof);
+    // 5 iconic hanging crimson/indigo Japanese Noren cloth curtains!
+    const norenMat = sm.getColored(prop.color ?? '#be123c', 0.78, 0.05);
+    for (let n = 0; n < 5; n++) {
+      const nx = -1.2 + n * 0.6;
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.03), norenMat);
+      cloth.position.set(nx, 2.24, 0.56);
+      g.add(cloth);
+    }
+    // Glowing neon kanji sign on roof edge + 2 hanging warm red Chochin lanterns!
+    const signTex = makeCrispSignTexture(prop.label ?? '極上ラーメン', prop.secondaryColor ?? '#22d3ee', '#100c1e');
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 0.68),
+      new THREE.MeshBasicMaterial({ map: signTex })
+    );
+    sign.position.set(0, 3.12, 0.68);
+    g.add(sign);
+    for (const lx of [-1.35, 1.35]) {
+      const lan = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), sm.warmLampGlow);
+      lan.scale.set(0.85, 1.35, 0.85);
+      lan.position.set(lx, 2.22, 0.72);
+      g.add(lan);
+    }
+    // 3 wooden ramen stools + ceramic bowls on counter
+    for (const sx of [-0.9, 0, 0.9]) {
+      const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.62, 10), sm.woodDark);
+      stool.position.set(sx, 0.31, 0.92);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.09, 0.1, 10), sm.whiteReflect);
+      bowl.position.set(sx, 1.05, 0.18);
+      g.add(stool, bowl);
+    }
+  } else if (prop.kind === 'metro_shelter') {
+    // Illuminated Cyber-Tokyo Glass Transit Shelter with holographic route map & steel bench!
+    const back = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.45, 0.08), sm.glassCyan);
+    back.position.set(0, 1.35, -0.58);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.14, 1.55), darkSteel);
+    roof.position.set(0, 2.65, 0.05);
+    roof.castShadow = true;
+    const neonLip = new THREE.Mesh(new THREE.BoxGeometry(3.72, 0.05, 0.08), sm.cyanGlow);
+    neonLip.position.set(0, 2.65, 0.82);
+    for (const px of [-1.62, 1.62]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.65, 0.11), darkSteel);
+      post.position.set(px, 1.32, -0.55);
+      g.add(post);
+    }
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.09, 0.45), sm.galvSteel);
+    bench.position.set(-0.35, 0.52, -0.22);
+    const mapTex = makeMetroMapTexture(prop.color ?? '#22d3ee');
+    const mapBox = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, 0.12), darkSteel);
+    mapBox.position.set(0.95, 1.45, -0.48);
+    const mapFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.06, 0.72),
+      new THREE.MeshBasicMaterial({ map: mapTex })
+    );
+    mapFace.position.set(0.95, 1.45, -0.41);
+    g.add(back, roof, neonLip, bench, mapBox, mapFace);
+  } else if (prop.kind === 'cargo_pallet') {
+    // Stacked wooden Europallet + tied crates + folded tarp & safety cone!
+    const palletBase = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.14, 1.2), sm.woodWarm);
+    palletBase.position.y = 0.07;
+    const c1 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.68, 0.96),
+      sm.getColored(prop.color ?? '#334155', 0.62, 0.25)
+    );
+    c1.position.set(-0.28, 0.48, 0);
+    c1.castShadow = true;
+    const c2 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.52, 0.78),
+      sm.getColored(prop.secondaryColor ?? '#b45309', 0.68, 0.15)
+    );
+    c2.position.set(0.4, 0.4, -0.05);
+    c2.castShadow = true;
+    const c3 = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.64), sm.woodDark);
+    c3.position.set(-0.08, 1.02, 0.02);
+    c3.rotation.y = 0.18;
+    // Black strapping bands
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.79, 0.71, 0.06), darkSteel);
+    strap.position.set(-0.28, 0.48, 0);
+    g.add(palletBase, c1, c2, c3, strap);
+  } else if (prop.kind === 'parked_vehicle') {
+    // Biome-specific Iconic Scenic Vehicle Prop (Snowcat / Forklift / Vespa / Cyber Kei-Van!)
+    if (arch === 'arctic_tech') {
+      // Tracked Orange-and-Black Polar Snowcat!
+      const bodyMat = sm.getColored(prop.color ?? '#ea580c', 0.38, 0.42);
+      for (const tx of [-0.92, 0.92]) {
+        const track = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 2.95), darkSteel);
+        track.position.set(tx, 0.28, 0);
+        track.castShadow = true;
+        g.add(track);
+      }
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.72, 2.85), bodyMat);
+      chassis.position.set(0, 0.76, 0);
+      chassis.castShadow = true;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.84, 1.45), bodyMat);
+      cab.position.set(0, 1.52, 0.42);
+      cab.castShadow = true;
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.56, 0.12), sm.glassCyan);
+      windshield.position.set(0, 1.56, 1.15);
+      windshield.rotation.x = -0.22;
+      const roofBar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.18), sm.warmLampGlow);
+      roofBar.position.set(0, 2.0, 0.85);
+      g.add(chassis, cab, windshield, roofBar);
+    } else if (arch === 'industrial_ruhr') {
+      // Classic Yellow Factory Forklift with Mast & Twin Steel Forks!
+      const yMat = sm.getColored(prop.color ?? '#eab308', 0.4, 0.45);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.88, 1.95), yMat);
+      body.position.set(0, 0.62, -0.2);
+      body.castShadow = true;
+      const counterWt = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.76, 0.52), darkSteel);
+      counterWt.position.set(0, 0.6, -1.25);
+      // Roll cage pillars + roof
+      for (const px of [-0.54, 0.54]) {
+        for (const pz of [-0.95, 0.45]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.25, 0.08), darkSteel);
+          post.position.set(px, 1.55, pz);
+          g.add(post);
+        }
+      }
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 1.48), darkSteel);
+      roof.position.set(0, 2.18, -0.25);
+      // Tall front hydraulic mast + twin forks
+      for (const mx of [-0.36, 0.36]) {
+        const mast = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.35, 0.12), darkSteel);
+        mast.position.set(mx, 1.32, 0.92);
+        const fork = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 1.18), sm.galvSteel);
+        fork.position.set(mx, 0.18, 1.48);
+        g.add(mast, fork);
+      }
+      // 4 rubber wheels
+      for (const wx of [-0.66, 0.66]) {
+        for (const wz of [-0.85, 0.45]) {
+          const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.2, 12), darkSteel);
+          wh.rotation.z = Math.PI / 2;
+          wh.position.set(wx, 0.28, wz);
+          g.add(wh);
+        }
+      }
+      g.add(body, counterWt, roof);
+    } else if (arch === 'cyber_tokyo' || arch === 'luxury_penthouse') {
+      // Sleek Futuristic Cyber Kei-Van / Utility Pod with Neon Lightbar!
+      const hullMat = sm.getColored(prop.color ?? '#334155', 0.26, 0.72);
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.95, 3.15), hullMat);
+      hull.position.y = 0.72;
+      hull.castShadow = true;
+      const topCab = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.66, 2.25), sm.glassCyan);
+      topCab.position.set(0, 1.48, -0.1);
+      const headBar = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.1, 0.08), sm.cyanGlow);
+      headBar.position.set(0, 0.88, 1.59);
+      const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.1, 0.08), sm.pinkGlow);
+      tailBar.position.set(0, 0.88, -1.59);
+      for (const wx of [-0.76, 0.76]) {
+        for (const wz of [-0.95, 0.95]) {
+          const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12), darkSteel);
+          wh.rotation.z = Math.PI / 2;
+          wh.position.set(wx, 0.32, wz);
+          g.add(wh);
+        }
+      }
+      g.add(hull, topCab, headBar, tailBar);
+    } else {
+      // Classic Mediterranean Vintage Vespa Scooter + Wooden Delivery Crate!
+      const paint = sm.getColored(prop.color ?? '#1d4ed8', 0.3, 0.45);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.48, 1.25), paint);
+      body.position.set(0, 0.56, -0.1);
+      body.castShadow = true;
+      const shield = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.76, 0.16), paint);
+      shield.position.set(0, 0.72, 0.52);
+      shield.rotation.x = -0.18;
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.74, 8), sm.galvSteel);
+      handle.rotation.z = Math.PI / 2;
+      handle.position.set(0, 1.12, 0.52);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), sm.warmLampGlow);
+      lamp.position.set(0, 1.12, 0.62);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.66), sm.woodDark);
+      seat.position.set(0, 0.86, -0.18);
+      for (const wz of [-0.58, 0.58]) {
+        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 12), darkSteel);
+        wh.rotation.z = Math.PI / 2;
+        wh.position.set(0, 0.24, wz);
+        g.add(wh);
+      }
+      g.add(body, shield, handle, lamp, seat);
+    }
+  } else if (prop.kind === 'fountain_basin') {
+    // Sculpted 2-Tier Mediterranean / Arabian Stone Fountain with Animated GLSL Water!
+    const stone = sm.getColored(prop.color ?? '#d6c4a8', 0.72, 0.08);
+    const outerRim = new THREE.Mesh(new THREE.CylinderGeometry(1.68, 1.82, 0.56, 10), stone);
+    outerRim.position.y = 0.28;
+    outerRim.castShadow = true;
+    outerRim.receiveShadow = true;
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 1.45, 10), stone);
+    ped.position.y = 0.92;
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.42, 0.28, 10), stone);
+    bowl.position.y = 1.65;
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), sm.goldMetal);
+    finial.position.y = 1.98;
+    const wMat = ctx.mats.createWaterMaterial(prop.secondaryColor ?? '#22d3ee', '#0369a1', 2.2);
+    ctx.waterMats.push(wMat);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.52, 16), wMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.y = 0.58;
+    pool.userData.noBatch = true;
+    g.add(outerRim, ped, bowl, finial, pool);
+  } else if (prop.kind === 'solar_array') {
+    // Tilted Photovoltaic Collector Panels on Steel Frame!
+    const cellMat = sm.getColored('#0c2d5c', 0.14, 0.72);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 1.55), sm.galvSteel);
+    frame.position.y = 1.15;
+    frame.rotation.x = 0.46;
+    frame.castShadow = true;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.12, 1.4), cellMat);
+    panel.position.y = 1.17;
+    panel.rotation.x = 0.46;
+    for (const lx of [-0.95, 0.95]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.15, 0.1), darkSteel);
+      leg.position.set(lx, 0.57, -0.2);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.14, 0.95), darkSteel);
+      foot.position.set(lx, 0.07, 0);
+      g.add(leg, foot);
+    }
+    g.add(frame, panel);
+  } else if (prop.kind === 'server_rack') {
+    // Tactical Glowing Server/Comms Cabinet with LED Bars!
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.25, 0.85), darkSteel);
+    cab.position.y = 1.125;
+    cab.castShadow = true;
+    g.add(cab);
+    for (let r = 0; r < 6; r++) {
+      const ry = 0.42 + r * 0.3;
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.18, 0.05), sm.galvSteel);
+      tray.position.set(0, ry, 0.43);
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.04, 0.06),
+        r % 3 === 0 ? sm.cyanGlow : r % 3 === 1 ? sm.warmLampGlow : sm.pinkGlow
+      );
+      led.position.set(-0.2, ry, 0.44);
+      g.add(tray, led);
+    }
+  } else if (prop.kind === 'sandbag_wall') {
+    // 3-Course Staggered Woven Tactical Sandbag Cluster!
+    for (let row = 0; row < 3; row++) {
+      const count = 4 - (row === 2 ? 1 : 0);
+      for (let i = 0; i < count; i++) {
+        const bag = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26, 1), sm.sandbagMat);
+        bag.scale.set(1.55, 0.62, 0.95);
+        bag.position.set((i - (count - 1) * 0.5) * 0.64, 0.16 + row * 0.28, (row % 2) * 0.06);
+        bag.rotation.y = ((i + row) % 3 - 1) * 0.08;
+        bag.castShadow = true;
+        g.add(bag);
+      }
+    }
+  } else if (prop.kind === 'ceramic_amphorae') {
+    // Hand-painted Mediterranean / Arabian Terracotta & Turquoise Amphorae Cluster!
+    const v1 = sm.terracotta;
+    const v2 = sm.getColored(prop.color ?? '#0f766e', 0.45, 0.18);
+    for (const [ax, az, h, r, m] of [
+      [-0.28, 0, 0.88, 0.25, v1],
+      [0.26, 0.16, 0.68, 0.2, v2],
+      [0.05, -0.34, 0.54, 0.18, v1],
+    ] as Array<[number, number, number, number, THREE.Material]>) {
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), m);
+      belly.scale.set(1, 1.35, 1);
+      belly.position.set(ax, h * 0.45, az);
+      belly.castShadow = true;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.48, r * 0.34, h * 0.36, 8), m);
+      neck.position.set(ax, h * 0.86, az);
+      g.add(belly, neck);
+    }
+  } else if (prop.kind === 'lounge_cabana') {
+    // Luxury Penthouse Rooftop White-Linen Sofa, Marble Coffee Table & Brass Lamp!
+    const sofa = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.44, 0.92), sm.marbleWhite);
+    sofa.position.set(0, 0.22, -0.35);
+    sofa.castShadow = true;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.52, 0.22), sm.marbleWhite);
+    back.position.set(0, 0.64, -0.72);
+    const pillow1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.16), sm.accent1);
+    pillow1.position.set(-0.72, 0.6, -0.52);
+    const pillow2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.16), sm.accent2);
+    pillow2.position.set(0.72, 0.6, -0.52);
+    const table = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.34, 0.72), sm.marbleWhite);
+    table.position.set(0, 0.17, 0.72);
+    const tableTrim = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.05, 0.75), sm.goldMetal);
+    tableTrim.position.set(0, 0.34, 0.72);
+    const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.14, 1.55, 8), sm.goldMetal);
+    lampStem.position.set(1.48, 0.78, -0.35);
+    const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.34, 12), sm.warmLampGlow);
+    lampShade.position.set(1.48, 1.62, -0.35);
+    g.add(sofa, back, pillow1, pillow2, table, tableTrim, lampStem, lampShade);
+  } else if (prop.kind === 'snow_bank') {
+    // Sculpted Organic Multi-Lobe Alpine Snowdrift Mound!
+    for (const [sx, sy, sz, r] of [
+      [0, 0.14, 0, 0.85],
+      [-0.65, 0.08, 0.15, 0.6],
+      [0.68, 0.09, -0.1, 0.56],
+    ]) {
+      const mound = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), sm.snowMat);
+      mound.scale.set(1.45, 0.52, 1.05);
+      mound.position.set(sx, sy, sz);
+      mound.receiveShadow = true;
+      g.add(mound);
+    }
+  } else if (prop.kind === 'bollard_row') {
+    // Row of 3 Protective Street Bollards with Reflective Accent Bands!
+    const count = 3;
+    const matBody = arch === 'mediterranean' || arch === 'desert_citadel' ? sm.marbleWhite : darkSteel;
+    const ringMat = arch === 'cyber_tokyo' ? sm.cyanGlow : sm.orangeSafety;
+    for (let i = 0; i < count; i++) {
+      const bx = (i - 1) * 1.15;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.86, 10), matBody);
+      post.position.set(bx, 0.43, 0);
+      post.castShadow = true;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.12, 10), ringMat);
+      band.position.set(bx, 0.72, 0);
+      g.add(post, band);
+    }
+  } else if (prop.kind === 'traffic_cone_set') {
+    // 3 High-Contrast Safety Cones + Striped Sawhorse Barrier!
+    for (const [cx, cz] of [[-0.85, 0.1], [0.85, -0.15], [1.35, 0.35]]) {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.36), darkSteel);
+      base.position.set(cx, 0.025, cz);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.56, 8), sm.orangeSafety);
+      cone.position.set(cx, 0.31, cz);
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.12, 8), sm.whiteReflect);
+      stripe.position.set(cx, 0.36, cz);
+      g.add(base, cone, stripe);
+    }
+    const barBoard = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.24, 0.08), sm.orangeSafety);
+    barBoard.position.set(0, 0.72, -0.2);
+    const stripeCenter = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.25, 0.09), sm.whiteReflect);
+    stripeCenter.position.set(0, 0.72, -0.2);
+    for (const lx of [-0.62, 0.62]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.88, 0.07), darkSteel);
+      leg.position.set(lx, 0.44, -0.2);
+      g.add(leg);
+    }
+    g.add(barBoard, stripeCenter);
+  }
+
   return g;
 }
 
 /**
- * Builds epic multi-layered 360° Valorant Horizon Dioramas for all 6 Biomes!
- * Zero primitive lone cones — sculpted peaks, glowing megacities, coastal villages & cloud seas!
+ * DEADSHIFT v7 — Dense Mid-Ground World Shell (25m-44m) + Multi-Layer 360° Far Horizon Dioramas!
+ * Eliminates the "floating arena" gap completely with close-in Amalfi villages & Campanile,
+ * Neo Shibuya shophouses & animated Neon Metro Train, Polar Icebreaker ship & radomes,
+ * Arabian Kasbah & minarets, neighboring 420m Penthouse wings & Ruhr blast-furnace pipe bridges!
  */
 export function buildEpicHorizonVista(
   vista: VistaStyle,
@@ -912,59 +1556,94 @@ export function buildEpicHorizonVista(
   ctx: PropBuildContext
 ): THREE.Group {
   const g = new THREE.Group();
+  const batch = new StaticBatchBuilder();
 
   if (vista === 'coast') {
-    // Shimmering animated GLSL Aegean Sea
     const seaMat = ctx.mats.createWaterMaterial('#0ea5e9', '#0369a1', 0.14);
     ctx.waterMats.push(seaMat);
-    const sea = new THREE.Mesh(new THREE.RingGeometry(24, 190, 48), seaMat);
+    const sea = new THREE.Mesh(new THREE.RingGeometry(24, 195, 48), seaMat);
     sea.rotation.x = -Math.PI / 2;
     sea.position.y = -1.8;
+    sea.userData.noBatch = true;
     g.add(sea);
 
-    // Tiered Mediterranean limestone cliffs + hillside Amalfi stucco villas with terracotta roofs!
     const cliffRock = new THREE.MeshStandardMaterial({ color: 0x9b8c78, roughness: 0.9, flatShading: true });
     const hillGreen = new THREE.MeshStandardMaterial({ color: 0x2f7a4d, roughness: 0.85, flatShading: true });
-    const villaWall = new THREE.MeshStandardMaterial({ color: 0xe6d5bc, roughness: 0.78 });
+    const villaCream = new THREE.MeshStandardMaterial({ color: 0xe6d5bc, roughness: 0.78 });
+    const villaOchre = new THREE.MeshStandardMaterial({ color: 0xd9a774, roughness: 0.78 });
+    const villaRose = new THREE.MeshStandardMaterial({ color: 0xd69f8c, roughness: 0.78 });
     const roofTerra = new THREE.MeshStandardMaterial({ color: 0xc2522d, roughness: 0.72 });
+    const winBlue = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.5 });
+    const stoneWall = new THREE.MeshStandardMaterial({ color: 0x7a6c5d, roughness: 0.88 });
 
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2 + 0.18;
-      const dist = 58 + (i % 3) * 18;
-      const cx = Math.cos(a) * dist;
-      const cz = Math.sin(a) * dist;
-      const h = 16 + (i % 4) * 7;
+    // --- NEW v7 MID-GROUND ARCHITECTURAL RING (27m-41m): Terraced Amalfi Coastal Village & Campanile! ---
+    const houseMats = [villaCream, villaOchre, villaRose];
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2 + 0.08;
+      // Leave scenic sea corridor open on south-east & north-west
+      if (i === 3 || i === 12 || i === 13) continue;
+      const dist = 30.5 + (i % 3) * 4.5;
+      const hx = Math.cos(a) * dist;
+      const hz = Math.sin(a) * dist;
+      const w = 5.2 + (i % 3) * 1.8;
+      const d = 4.6 + ((i + 1) % 2) * 1.6;
+      const h = 6.2 + (i % 4) * 2.6;
 
-      const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(12 + (i % 3) * 4, 1), cliffRock);
-      cliff.scale.set(1.3, h / 12, 1.1);
-      cliff.position.set(cx, h * 0.25 - 3, cz);
-      g.add(cliff);
-
-      const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(9 + (i % 2) * 3, 1), hillGreen);
-      cap.scale.set(1.2, 0.55, 1.2);
-      cap.position.set(cx, h * 0.56 - 1.5, cz);
-      g.add(cap);
-
-      // Hillside villas clustered on every second cliff!
-      if (i % 2 === 0) {
-        for (let v = 0; v < 3; v++) {
-          const vx = cx + (v - 1) * 4.2;
-          const vz = cz + (v % 2) * 2.8;
-          const vy = h * 0.62 - 0.8 + v * 1.4;
-          const house = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.8, 3.2), villaWall);
-          house.position.set(vx, vy, vz);
-          const roof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.4, 4), roofTerra);
-          roof.rotation.y = Math.PI / 4;
-          roof.position.set(vx, vy + 2.1, vz);
-          g.add(house, roof);
-        }
-      }
+      // Terraced cliff plinth
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 1.4, 3.2, d + 1.4), stoneWall);
+      plinth.position.set(hx, -0.8, hz);
+      plinth.rotation.y = -a;
+      // Multi-story stucco house + pitched terracotta roof + dark shuttered windows
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), houseMats[i % 3]);
+      body.position.set(hx, h * 0.5 + 0.5, hz);
+      body.rotation.y = -a;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.76, 2.6, 4), roofTerra);
+      roof.position.set(hx, h + 1.8, hz);
+      roof.rotation.y = -a + Math.PI / 4;
+      const win = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 1.1, d * 0.45), winBlue);
+      win.position.set(hx, h * 0.65 + 0.6, hz);
+      win.rotation.y = -a;
+      g.add(plinth, body, roof, win);
     }
 
-    // Iconic red-and-white coastal lighthouse on north headland
+    // Iconic Italian Bell Tower (Campanile) rising right outside NW plaza!
+    const campX = -31;
+    const campZ = -22;
+    const campShaft = new THREE.Mesh(new THREE.BoxGeometry(4.6, 18.5, 4.6), villaCream);
+    campShaft.position.set(campX, 8.8, campZ);
+    const campArch = new THREE.Mesh(new THREE.BoxGeometry(4.85, 2.8, 2.1), winBlue);
+    campArch.position.set(campX, 15.6, campZ);
+    const campArch2 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.8, 4.85), winBlue);
+    campArch2.position.set(campX, 15.6, campZ);
+    const campSpire = new THREE.Mesh(new THREE.ConeGeometry(3.7, 5.2, 4), roofTerra);
+    campSpire.rotation.y = Math.PI / 4;
+    campSpire.position.set(campX, 20.6, campZ);
+    g.add(campShaft, campArch, campArch2, campSpire);
+
+    // Far Mediterranean Terraced Coastal Headlands & Olive Hillsides + Lighthouse + Sailboats
+    const oliveHill = new THREE.MeshStandardMaterial({ color: 0x4d7c4f, roughness: 0.88, flatShading: true });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.18;
+      const dist = 76 + (i % 3) * 18;
+      const cx = Math.cos(a) * dist;
+      const cz = Math.sin(a) * dist;
+      const h = 11 + (i % 4) * 4.5;
+
+      // Broad, low-profile terraced limestone coastal headland (never tall vertical eggs!)
+      const cliff = new THREE.Mesh(new THREE.ConeGeometry(22 + (i % 3) * 6, h, 7), cliffRock);
+      cliff.scale.set(1.55, 0.9, 1.15);
+      cliff.position.set(cx, h * 0.28 - 2.2, cz);
+      cliff.rotation.y = a + 0.4;
+      const slope = new THREE.Mesh(new THREE.ConeGeometry(18 + (i % 2) * 5, h * 0.78, 7), i % 2 === 0 ? hillGreen : oliveHill);
+      slope.scale.set(1.45, 0.72, 1.12);
+      slope.position.set(cx + Math.cos(a + 0.9) * 8, h * 0.34 - 1.6, cz + Math.sin(a + 0.9) * 8);
+      slope.rotation.y = a;
+      g.add(cliff, slope);
+    }
+
     const lhX = 28;
     const lhZ = -58;
-    const lhBase = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.8, 15, 12), villaWall);
+    const lhBase = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.8, 15, 12), villaCream);
     lhBase.position.set(lhX, 7.5, lhZ);
     const lhBand = new THREE.Mesh(new THREE.CylinderGeometry(2.38, 2.52, 4.2, 12), roofTerra);
     lhBand.position.set(lhX, 8.2, lhZ);
@@ -975,10 +1654,14 @@ export function buildEpicHorizonVista(
     lhLamp.position.set(lhX, 16.0, lhZ);
     g.add(lhBase, lhBand, lhLamp);
 
-    // Distant white Mediterranean sailboats gliding on the sea
     const sailMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6, side: THREE.DoubleSide });
     const hullMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.5 });
-    for (const [bx, bz, rot] of [[-38, -42, 0.5], [44, 34, -0.8], [-46, 36, 1.2]]) {
+    for (const [bx, bz, rot] of [
+      [-38, -42, 0.5],
+      [44, 34, -0.8],
+      [-46, 36, 1.2],
+      [33, 22, 0.4],
+    ]) {
       const boat = new THREE.Group();
       boat.position.set(bx, -1.4, bz);
       boat.rotation.y = rot;
@@ -989,15 +1672,51 @@ export function buildEpicHorizonVista(
       boat.add(hull, sail);
       g.add(boat);
     }
+
+    // Animated Circling Coastal Seagulls high in the Mediterranean sky!
+    const birdsGroup = new THREE.Group();
+    birdsGroup.userData.dynamic = true;
+    const gullMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide });
+    const gulls: Array<{ pivot: THREE.Group; lw: THREE.Mesh; rw: THREE.Mesh; radius: number; y: number; speed: number; phase: number }> = [];
+    for (let b = 0; b < 7; b++) {
+      const p = new THREE.Group();
+      const lw = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.04, 0.22), gullMat);
+      lw.position.x = -0.32;
+      const rw = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.04, 0.22), gullMat);
+      rw.position.x = 0.32;
+      p.add(lw, rw);
+      birdsGroup.add(p);
+      gulls.push({
+        pivot: p,
+        lw,
+        rw,
+        radius: 16 + (b % 4) * 7,
+        y: 13 + (b % 3) * 3.5,
+        speed: 0.22 + (b % 3) * 0.06,
+        phase: (b / 7) * Math.PI * 2,
+      });
+    }
+    ctx.animated.push({
+      update: (t) => {
+        for (const gb of gulls) {
+          const ang = gb.phase + t * gb.speed;
+          gb.pivot.position.set(Math.cos(ang) * gb.radius, gb.y + Math.sin(t * 1.4 + gb.phase) * 0.6, Math.sin(ang) * gb.radius);
+          gb.pivot.rotation.y = -ang;
+          const flap = Math.sin(t * 6.5 + gb.phase) * 0.42;
+          gb.lw.rotation.z = flap;
+          gb.rw.rotation.z = -flap;
+        }
+      },
+    });
+    g.add(birdsGroup);
   } else if (vista === 'cyber_city') {
-    // 3-Ring Dense Cyberpunk Shinjuku Skyline (54 Towers with Illuminated Window Grids + Flying Traffic!)
     const winTex1 = makeSkyscraperWindowTexture('#111827', '#38bdf8', '#f472b6');
     const winTex2 = makeSkyscraperWindowTexture('#161b2e', '#fbbf24', '#22d3ee');
     const towerMat1 = new THREE.MeshStandardMaterial({
       map: winTex1,
       emissiveMap: winTex1,
       emissive: new THREE.Color('#ffffff'),
-      emissiveIntensity: 0.52,
+      emissiveIntensity: 0.54,
       roughness: 0.28,
       metalness: 0.7,
     });
@@ -1005,51 +1724,86 @@ export function buildEpicHorizonVista(
       map: winTex2,
       emissiveMap: winTex2,
       emissive: new THREE.Color('#ffffff'),
-      emissiveIntensity: 0.48,
+      emissiveIntensity: 0.5,
       roughness: 0.3,
       metalness: 0.65,
     });
     const cyanNeon = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
     const pinkNeon = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
     const redBeacon = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const steelViaduct = new THREE.MeshStandardMaterial({ color: 0x263142, roughness: 0.48, metalness: 0.7 });
 
+    // --- NEW v7 MID-GROUND RING (28m-37m): Close-In Tokyo Shophouses + Elevated Metro Viaduct & Passing Neon Train! ---
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + 0.1;
+      const dist = 30.5 + (i % 2) * 4.5;
+      const h = 11 + (i % 4) * 4.5;
+      const w = 6.2 + (i % 2) * 2.2;
+      const tx = Math.cos(a) * dist;
+      const tz = Math.sin(a) * dist;
+      const shop = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), i % 2 === 0 ? towerMat1 : towerMat2);
+      shop.position.set(tx, h * 0.45 - 1.5, tz);
+      const roofTank = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.2, 8), steelViaduct);
+      roofTank.position.set(tx, shop.position.y + h * 0.5 + 1.1, tz);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.38, w + 0.3), i % 2 === 0 ? cyanNeon : pinkNeon);
+      rim.position.set(tx, shop.position.y + h * 0.5 - 0.25, tz);
+      g.add(shop, roofTank, rim);
+    }
+
+    // Elevated Steel Metro Viaduct along North horizon (z = -31) + Animated Passing Shinkansen Neon Train!
+    const viaductTrack = new THREE.Mesh(new THREE.BoxGeometry(115, 1.35, 3.6), steelViaduct);
+    viaductTrack.position.set(0, 7.2, -31.5);
+    const trackGlow = new THREE.Mesh(new THREE.BoxGeometry(115, 0.18, 3.78), cyanNeon);
+    trackGlow.position.set(0, 7.9, -31.5);
+    g.add(viaductTrack, trackGlow);
+    for (let p = -48; p <= 48; p += 16) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.6, 12, 2.4), steelViaduct);
+      pier.position.set(p, 1.2, -31.5);
+      g.add(pier);
+    }
+    const trainGroup = new THREE.Group();
+    trainGroup.userData.dynamic = true;
+    trainGroup.position.set(-45, 9.2, -31.5);
+    for (let car = 0; car < 4; car++) {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.4, 2.6), steelViaduct);
+      body.position.x = car * 9.1;
+      const winBand = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.65, 2.68), cyanNeon);
+      winBand.position.set(car * 9.1, 0.3, 0);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.22, 2.7), pinkNeon);
+      stripe.position.set(car * 9.1, -0.55, 0);
+      trainGroup.add(body, winBand, stripe);
+    }
+    ctx.animated.push({
+      update: (t) => {
+        const span = 140;
+        trainGroup.position.x = ((t * 19) % span) - span * 0.5 - 12;
+      },
+    });
+    g.add(trainGroup);
+
+    // 2-Ring Far Cyberpunk Shinjuku Skyline (54 Towers)
     for (let ring = 0; ring < 2; ring++) {
       const count = ring === 0 ? 26 : 28;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + ring * 0.14;
-        const dist = ring === 0 ? 40 + (i % 3) * 8 : 74 + (i % 4) * 14;
-        const h = (ring === 0 ? 28 : 48) + ((i * 7) % 6) * 10;
+        const dist = ring === 0 ? 44 + (i % 3) * 8 : 76 + (i % 4) * 14;
+        const h = (ring === 0 ? 30 : 50) + ((i * 7) % 6) * 10;
         const w = 7 + (i % 3) * 3.5;
         const d = 7 + ((i + 1) % 3) * 3.5;
         const tx = Math.cos(a) * dist;
         const tz = Math.sin(a) * dist;
 
-        const tower = new THREE.Mesh(
-          new THREE.BoxGeometry(w, h, d),
-          i % 2 === 0 ? towerMat1 : towerMat2
-        );
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), i % 2 === 0 ? towerMat1 : towerMat2);
         tower.position.set(tx, h * 0.38 - 8, tz);
-        g.add(tower);
-
-        // Stepped upper crown + glowing neon skyline band + antenna spire!
         const topY = tower.position.y + h * 0.5;
-        const crown = new THREE.Mesh(
-          new THREE.BoxGeometry(w * 0.68, 4.5, d * 0.68),
-          i % 2 === 0 ? towerMat2 : towerMat1
-        );
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(w * 0.68, 4.5, d * 0.68), i % 2 === 0 ? towerMat2 : towerMat1);
         crown.position.set(tx, topY + 2.2, tz);
-        const strip = new THREE.Mesh(
-          new THREE.BoxGeometry(w + 0.35, 0.85, d + 0.35),
-          i % 2 === 0 ? cyanNeon : pinkNeon
-        );
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.85, d + 0.35), i % 2 === 0 ? cyanNeon : pinkNeon);
         strip.position.set(tx, topY - 1.2, tz);
-        g.add(crown, strip);
+        g.add(tower, crown, strip);
 
         if (i % 3 === 0) {
-          const spire = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.12, 0.25, 11, 6),
-            new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8 })
-          );
+          const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.25, 11, 6), steelViaduct);
           spire.position.set(tx, topY + 9.5, tz);
           const blink = new THREE.Mesh(new THREE.SphereGeometry(0.45, 6, 6), redBeacon);
           blink.position.set(tx, topY + 15.1, tz);
@@ -1058,19 +1812,17 @@ export function buildEpicHorizonVista(
       }
     }
 
-    // Animated circling futuristic sky-traffic light trails!
+    // Animated Circling Sky-Traffic Light Trails
     const trafficGroup = new THREE.Group();
+    trafficGroup.userData.dynamic = true;
     const carMeshes: Array<{ mesh: THREE.Mesh; radius: number; y: number; speed: number; phase: number }> = [];
     for (let i = 0; i < 14; i++) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.45, 0.28, 3.6),
-        i % 2 === 0 ? cyanNeon : pinkNeon
-      );
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.28, 3.6), i % 2 === 0 ? cyanNeon : pinkNeon);
       trafficGroup.add(m);
       carMeshes.push({
         mesh: m,
         radius: 33 + (i % 4) * 7,
-        y: 11 + (i % 5) * 4.5,
+        y: 12 + (i % 5) * 4.5,
         speed: (i % 2 === 0 ? 1 : -1) * (0.14 + (i % 3) * 0.05),
         phase: (i / 14) * Math.PI * 2,
       });
@@ -1094,10 +1846,42 @@ export function buildEpicHorizonVista(
     snowGround.position.y = -1.4;
     g.add(snowGround);
 
-    // Sculpted 2-ring wide Alpine glacier massifs (broad granite ridges + jagged snow shoulders, never narrow cones!)
     const graniteMat = new THREE.MeshStandardMaterial({ color: 0x3b4d63, roughness: 0.86, flatShading: true });
     const snowMat = new THREE.MeshStandardMaterial({ color: 0xe6f1fa, roughness: 0.72, flatShading: true });
+    const polarRed = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.45, metalness: 0.42 });
+    const polarWhite = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.3 });
+    const darkHull = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.65 });
+    const orangeTip = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.45 });
 
+    // --- NEW v7 MID-GROUND ARCTIC SHELL (27m-42m): Polar Icebreaker Ship, Geodesic Radomes & Supply Hangars! ---
+    // Iconic Red-and-White Arctic Icebreaker moored at East Dock (x = +35, z = 0)!
+    const shipHull = new THREE.Mesh(new THREE.BoxGeometry(8.5, 6.2, 34), polarRed);
+    shipHull.position.set(36, 1.8, -2);
+    const shipDeck = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.8, 34.4), darkHull);
+    shipDeck.position.set(36, 5.1, -2);
+    const shipBridge = new THREE.Mesh(new THREE.BoxGeometry(6.8, 7.2, 10.5), polarWhite);
+    shipBridge.position.set(36, 8.8, -6);
+    const shipGlass = new THREE.Mesh(new THREE.BoxGeometry(7.0, 1.8, 8.2), darkHull);
+    shipGlass.position.set(36, 10.4, -5.2);
+    const shipFunnel = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 4.6, 10), orangeTip);
+    shipFunnel.position.set(36, 13.8, -8.5);
+    g.add(shipHull, shipDeck, shipBridge, shipGlass, shipFunnel);
+
+    // Geodesic Polar Radar Domes & Hangar Quonset huts on West & North ridge!
+    for (const [rx, rz, rr] of [
+      [-33, -18, 4.6],
+      [-36, 14, 3.8],
+      [-14, -33, 5.2],
+      [16, -34, 4.1],
+    ]) {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.92, rr, 3.5, 12), darkHull);
+      base.position.set(rx, 0.8, rz);
+      const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(rr, 1), polarWhite);
+      dome.position.set(rx, 4.2, rz);
+      g.add(base, dome);
+    }
+
+    // Far 2-Ring Sculpted Wide Alpine Massifs
     for (let ring = 0; ring < 2; ring++) {
       const cnt = ring === 0 ? 14 : 18;
       for (let i = 0; i < cnt; i++) {
@@ -1116,23 +1900,32 @@ export function buildEpicHorizonVista(
         cap.scale.set(1.22, 1.0, 0.86);
         cap.position.set(mx, h * 0.58 - 1.5, mz);
         cap.rotation.y = a + 0.5;
-        // Secondary rocky shoulder spur for natural alpine silhouette
         const spur = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.58, h * 0.68, 7), graniteMat);
-        spur.position.set(mx + Math.cos(a + 1.2) * rad * 0.42, h * 0.26 - 2, mz + Math.sin(a + 1.2) * rad * 0.42);
+        spur.position.set(
+          mx + Math.cos(a + 1.2) * rad * 0.42,
+          h * 0.26 - 2,
+          mz + Math.sin(a + 1.2) * rad * 0.42
+        );
         g.add(base, cap, spur);
       }
     }
 
-    // Animated rotating Arctic Wind Turbines on nearby ridges!
-    const turbWhite = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.3 });
-    const orangeTip = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.45 });
-    for (const [wx, wz] of [[-38, -36], [42, -32], [36, 40]]) {
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.72, 18, 8), turbWhite);
+    // Animated Rotating Arctic Wind Turbines
+    for (const [wx, wz] of [
+      [-38, -36],
+      [42, -32],
+      [36, 40],
+    ]) {
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.72, 18, 8), polarWhite);
       tower.position.set(wx, 8.5, wz);
       const rotor = new THREE.Group();
       rotor.position.set(wx, 17.5, wz + 0.6);
+      rotor.userData.dynamic = true;
       for (let b = 0; b < 3; b++) {
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.38, 6.2, 0.14), b === 0 ? orangeTip : turbWhite);
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(0.38, 6.2, 0.14),
+          b === 0 ? orangeTip : polarWhite
+        );
         blade.position.y = 3.1;
         const holder = new THREE.Group();
         holder.rotation.z = (b / 3) * Math.PI * 2;
@@ -1155,9 +1948,50 @@ export function buildEpicHorizonVista(
     dunes.position.y = -1.2;
     g.add(dunes);
 
-    // Sweeping stepped sandstone Canyon Mesas
     const mesaMat = new THREE.MeshStandardMaterial({ color: 0xb0753f, roughness: 0.86, flatShading: true });
     const mesaCap = new THREE.MeshStandardMaterial({ color: 0xd6a060, roughness: 0.82, flatShading: true });
+    const domeTeal = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.28, metalness: 0.42 });
+    const goldSpire = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.85 });
+    const darkArch = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.9 });
+
+    // --- NEW v7 MID-GROUND KASBAH SHELL (28m-40m): Sandstone Bazaar Houses & Twin Turquoise Minarets! ---
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + 0.12;
+      const dist = 31 + (i % 3) * 4;
+      const hx = Math.cos(a) * dist;
+      const hz = Math.sin(a) * dist;
+      const h = 6.8 + (i % 4) * 2.5;
+      const w = 6.2 + (i % 2) * 2.4;
+      const kasbah = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), i % 2 === 0 ? mesaCap : mesaMat);
+      kasbah.position.set(hx, h * 0.5 - 0.5, hz);
+      kasbah.rotation.y = -a;
+      const win = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 1.6, 1.8), darkArch);
+      win.position.set(hx, h * 0.65, hz);
+      win.rotation.y = -a;
+      g.add(kasbah, win);
+      if (i % 4 === 0) {
+        const miniDome = new THREE.Mesh(
+          new THREE.SphereGeometry(w * 0.36, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          domeTeal
+        );
+        miniDome.position.set(hx, h - 0.5, hz);
+        g.add(miniDome);
+      }
+    }
+    // Twin Soaring Oasis Minarets right beyond north courtyard!
+    for (const [mx, mz] of [[-24, -34], [24, -34]]) {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.3, 19, 10), mesaCap);
+      shaft.position.set(mx, 9, mz);
+      const balc = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.2, 1.2, 10), domeTeal);
+      balc.position.set(mx, 16.2, mz);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(2.1, 4.5, 10), domeTeal);
+      cap.position.set(mx, 20.6, mz);
+      const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 2.5, 6), goldSpire);
+      fin.position.set(mx, 23.6, mz);
+      g.add(shaft, balc, cap, fin);
+    }
+
+    // Far Canyon Mesas + Distant Domed Citadel + Ancient Aqueduct
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2 + 0.15;
       const dist = 62 + (i % 3) * 20;
@@ -1169,9 +2003,6 @@ export function buildEpicHorizonVista(
       g.add(mesa, cap);
     }
 
-    // Majestic Distant Domed Oasis Citadel + Ancient Aqueduct Arches!
-    const domeTeal = new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.28, metalness: 0.42 });
-    const goldSpire = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.85 });
     const citX = 36;
     const citZ = -62;
     const citBase = new THREE.Mesh(new THREE.BoxGeometry(22, 16, 16), mesaCap);
@@ -1182,7 +2013,6 @@ export function buildEpicHorizonVista(
     finial.position.set(citX, 23.5, citZ);
     g.add(citBase, dome, finial);
 
-    // Ancient stone aqueduct piers running along west desert horizon
     for (let p = 0; p < 8; p++) {
       const pz = -42 + p * 11;
       const pier = new THREE.Mesh(new THREE.BoxGeometry(2.6, 14, 2.6), mesaMat);
@@ -1193,9 +2023,34 @@ export function buildEpicHorizonVista(
     aqTop.position.set(-54, 13.5, -3.5);
     g.add(aqTop);
   } else if (vista === 'skyline') {
-    // 2-Layer Sunlit Volumetric Cloud Sea below the 420m Penthouse!
     const cloudBright = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.92 });
     const cloudShadow = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.94 });
+    const luxTex = makeSkyscraperWindowTexture('#1e293b', '#fef08a', '#bae6fd');
+    const luxMat = new THREE.MeshStandardMaterial({
+      map: luxTex,
+      roughness: 0.16,
+      metalness: 0.85,
+      envMapIntensity: 1.4,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.25, metalness: 0.88 });
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.1 });
+
+    // --- NEW v7 MID-GROUND 420m PENTHOUSE WINGS & HELIPAD CONTROL TOWER (28m-40m)! ---
+    for (const [wx, wz, h] of [
+      [-34, -18, 18],
+      [34, -18, 22],
+      [-34, 18, 16],
+      [34, 18, 19],
+    ]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(10, h, 14), luxMat);
+      wing.position.set(wx, h * 0.25 - 4, wz);
+      const terrace = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.85, 15.2), marbleMat);
+      terrace.position.set(wx, wing.position.y + h * 0.5, wz);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.25, 15.5), goldMat);
+      trim.position.set(wx, wing.position.y + h * 0.5 + 0.5, wz);
+      g.add(wing, terrace, trim);
+    }
+
     for (let i = 0; i < 42; i++) {
       const a = (i / 42) * Math.PI * 2;
       const dist = 34 + (i % 5) * 16;
@@ -1208,15 +2063,6 @@ export function buildEpicHorizonVista(
       g.add(puff);
     }
 
-    // 360° Singapore / Dubai Glass-and-Gold Megatowers piercing the cloud sea!
-    const luxTex = makeSkyscraperWindowTexture('#1e293b', '#fef08a', '#bae6fd');
-    const luxMat = new THREE.MeshStandardMaterial({
-      map: luxTex,
-      roughness: 0.16,
-      metalness: 0.85,
-      envMapIntensity: 1.4,
-    });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.25, metalness: 0.88 });
     for (let i = 0; i < 18; i++) {
       const a = (i / 18) * Math.PI * 2 + 0.15;
       const dist = 56 + (i % 3) * 16;
@@ -1233,7 +2079,7 @@ export function buildEpicHorizonVista(
       g.add(spire, crown, needle);
     }
   } else {
-    // GOLDEN-HOUR RUHR INDUSTRIAL HORIZON (WERK 04 + TESTBAHN 04)
+    // GOLDEN-HOUR RUHR INDUSTRIAL SHELL (WERK 04 + TESTBAHN 04)
     const ground = new THREE.Mesh(
       new THREE.RingGeometry(24, 195, 40),
       new THREE.MeshStandardMaterial({ color: new THREE.Color(theme.hemiGround), roughness: 0.92 })
@@ -1244,24 +2090,55 @@ export function buildEpicHorizonVista(
 
     const steelDark = new THREE.MeshStandardMaterial({ color: 0x262f3b, roughness: 0.68, metalness: 0.6 });
     const concreteInd = new THREE.MeshStandardMaterial({ color: 0x525d6b, roughness: 0.88 });
+    const brickHall = new THREE.MeshStandardMaterial({ color: 0x8b3e2b, roughness: 0.84 });
     const craneAmber = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.48, metalness: 0.45 });
     const redLight = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
-    // Hyperbolic Cooling Towers & Smokestacks
-    for (const [cx, cz, h] of [[-52, -48, 28], [-34, -58, 24], [48, -52, 30]]) {
+    // --- NEW v7 MID-GROUND FACTORY HALLS & BLAST-FURNACE PIPE BRIDGES (28m-40m)! ---
+    for (const [hx, hz, w, d, h] of [
+      [-34, -14, 12, 22, 11],
+      [34, -14, 12, 24, 12],
+      [-34, 18, 11, 16, 9],
+      [34, 18, 11, 16, 10],
+    ]) {
+      const hall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), brickHall);
+      hall.position.set(hx, h * 0.5 - 0.5, hz);
+      const roofBeam = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 1.4, d + 0.6), steelDark);
+      roofBeam.position.set(hx, h + 0.2, hz);
+      g.add(hall, roofBeam);
+    }
+    // Overhead Steel Blast-Furnace Pipe Bridge spanning north perimeter (z = -31)!
+    const pipeBridge = new THREE.Mesh(new THREE.BoxGeometry(74, 2.2, 2.4), steelDark);
+    pipeBridge.position.set(0, 12.5, -31);
+    const bigPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 74, 10), craneAmber);
+    bigPipe.rotation.z = Math.PI / 2;
+    bigPipe.position.set(0, 14.2, -31);
+    g.add(pipeBridge, bigPipe);
+
+    for (const [cx, cz, h] of [
+      [-52, -48, 28],
+      [-34, -58, 24],
+      [48, -52, 30],
+    ]) {
       const cool = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 8.8, h, 14), concreteInd);
       cool.position.set(cx, h * 0.48, cz);
       g.add(cool);
     }
-    for (const [sx, sz, h] of [[38, 42, 36], [-48, 34, 32], [58, -12, 38]]) {
+    for (const [sx, sz, h] of [
+      [38, 42, 36],
+      [-48, 34, 32],
+      [58, -12, 38],
+    ]) {
       const stack = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.2, h, 10), steelDark);
       stack.position.set(sx, h * 0.5, sz);
       const warn = new THREE.Mesh(new THREE.SphereGeometry(0.45, 6, 6), redLight);
       warn.position.set(sx, h + 0.4, sz);
       g.add(stack, warn);
     }
-    // Harbor / Factory Gantry Crane silhouettes
-    for (const [gx, gz, rot] of [[42, -8, 0.3], [-46, -8, -0.4]]) {
+    for (const [gx, gz, rot] of [
+      [42, -8, 0.3],
+      [-46, -8, -0.4],
+    ]) {
       const mast = new THREE.Mesh(new THREE.BoxGeometry(2.2, 22, 2.2), craneAmber);
       mast.position.set(gx, 11, gz);
       const boom = new THREE.Mesh(new THREE.BoxGeometry(24, 1.8, 1.8), craneAmber);
@@ -1271,5 +2148,6 @@ export function buildEpicHorizonVista(
     }
   }
 
-  return g;
+  batch.absorbStaticTree(g);
+  return batch.build(`HorizonVista_${vista}`);
 }

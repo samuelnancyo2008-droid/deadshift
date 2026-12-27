@@ -576,21 +576,41 @@ export function createWerk04Map(): MapDefinition {
       { kind: 'holo_beacon', pos: { x: 8.2, y: 0, z: -11.2 }, color: '#38bdf8', label: 'B' },
       // Overhead industrial bridge crane spanning the open concrete Atrium!
       { kind: 'gantry_crane', pos: { x: 0, y: 8.15, z: -0.5 }, size: { x: 11.4, y: 1, z: 1 }, color: '#eab308' },
-      // Industrial overhead HVAC ducts & color-coded steam pipe clusters
+      // Industrial overhead HVAC ducts, power cables & color-coded steam pipe clusters
       { kind: 'vent_duct', pos: { x: -9.5, y: 8.1, z: -6.0 }, size: { x: 7.5, y: 0.65, z: 0.85 } },
       { kind: 'vent_duct', pos: { x: 9.0, y: 3.55, z: -11.0 }, size: { x: 0.85, y: 0.55, z: 9.0 } },
       { kind: 'pipe_cluster', pos: { x: 0, y: 3.65, z: 12.1 }, size: { x: 9.0, y: 1, z: 1 }, color: '#ea580c' },
       { kind: 'pipe_cluster', pos: { x: 13.1, y: 3.55, z: -3.0 }, rotY: Math.PI / 2, size: { x: 9.5, y: 1, z: 1 }, color: '#0284c7' },
+      { kind: 'power_cables', pos: { x: -16.5, y: 7.4, z: 14.2 }, endPos: { x: 14.5, y: 7.4, z: 14.2 } },
+      { kind: 'power_cables', pos: { x: -14.5, y: 7.2, z: -18.5 }, endPos: { x: 15.5, y: 7.2, z: -18.5 } },
+      // v7 Valorant Industrial Storytelling: Yellow Forklift, Pallets, Sandbags, Traffic Cones, Lamps & Server Racks!
+      { kind: 'parked_vehicle', pos: { x: -11.5, y: 0, z: 21.8 }, rotY: 0.6, color: '#eab308' },
+      { kind: 'cargo_pallet', pos: { x: 11.2, y: 0, z: 22.0 }, rotY: -0.3, color: '#475569', secondaryColor: '#ea580c' },
+      { kind: 'cargo_pallet', pos: { x: -20.5, y: 0, z: -18.5 }, rotY: 0.4, color: '#334155', secondaryColor: '#eab308' },
+      { kind: 'cargo_pallet', pos: { x: 22.0, y: 0, z: -13.5 }, rotY: -0.2, color: '#1e293b', secondaryColor: '#0284c7' },
+      { kind: 'sandbag_wall', pos: { x: 14.2, y: 0, z: -22.8 }, rotY: -0.2 },
+      { kind: 'sandbag_wall', pos: { x: -11.8, y: 0, z: -22.8 }, rotY: 0.2 },
+      { kind: 'traffic_cone_set', pos: { x: -5.5, y: 0, z: 15.5 }, rotY: 0.25 },
+      { kind: 'traffic_cone_set', pos: { x: 5.5, y: 0, z: 15.5 }, rotY: -0.35 },
+      { kind: 'street_lamp', pos: { x: -7.5, y: 0, z: 17.2 } },
+      { kind: 'street_lamp', pos: { x: 7.5, y: 0, z: 17.2 }, rotY: Math.PI },
+      { kind: 'street_lamp', pos: { x: -7.8, y: 0, z: -19.2 } },
+      { kind: 'street_lamp', pos: { x: 12.2, y: 0, z: -19.2 }, rotY: Math.PI },
+      { kind: 'bollard_row', pos: { x: -3.0, y: 0, z: 13.8 } },
+      { kind: 'bollard_row', pos: { x: 3.0, y: 0, z: 13.8 } },
+      { kind: 'server_rack', pos: { x: -17.8, y: 4.4, z: -2.2 }, rotY: Math.PI / 2 },
+      { kind: 'server_rack', pos: { x: -17.8, y: 4.4, z: -0.8 }, rotY: Math.PI / 2 },
       // Industrial barrel stacks & wall-mounted AC units in outer courtyards
       { kind: 'barrel_stack', pos: { x: -20.6, y: 0, z: 19.8 }, color: '#c85a32', secondaryColor: '#1d4ed8' },
       { kind: 'barrel_stack', pos: { x: 22.4, y: 0, z: 17.5 }, color: '#eab308', secondaryColor: '#334155' },
       { kind: 'barrel_stack', pos: { x: 22.2, y: 0, z: -19.5 }, color: '#1d4ed8', secondaryColor: '#c85a32' },
       { kind: 'ac_unit', pos: { x: -9.5, y: 0, z: 13.7 }, rotY: 0 },
       { kind: 'ac_unit', pos: { x: 14.7, y: 0, z: 1.5 }, rotY: Math.PI / 2 },
-      // Crisp Valorant Industrial Wayfinding Wall Murals (clean chest-level placement!)
+      // Crisp Valorant Industrial Wayfinding Wall Murals + Foundry Sector Emblem
       { kind: 'wall_sign', pos: { x: -9.5, y: 1.08, z: 13.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: '◄ SEKTOR A', color: '#f97316' },
       { kind: 'wall_sign', pos: { x: 6.8, y: 1.08, z: 13.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: 'SEKTOR B ►', color: '#38bdf8' },
       { kind: 'wall_sign', pos: { x: -2.0, y: 1.08, z: -17.5 }, size: { x: 2.8, y: 0.76, z: 0.1 }, rotY: Math.PI, label: 'WERK 04 // NORD', color: '#fbbf24' },
+      { kind: 'wall_mural', pos: { x: 24.3, y: 1.4, z: -3.0 }, rotY: -Math.PI / 2, size: { x: 3.6, y: 1.45, z: 0.1 }, label: 'RUHRWERK // SEKTOR 04', color: '#f97316', secondaryColor: '#38bdf8' },
       { kind: 'banner_flag', pos: { x: -16.8, y: 7.4, z: 12.5 }, color: '#f97316', secondaryColor: '#1e293b' },
       { kind: 'banner_flag', pos: { x: 11.2, y: 7.4, z: 12.5 }, color: '#38bdf8', secondaryColor: '#1e293b' },
     ],
@@ -858,5 +878,5 @@ export function getCalloutAt(map: MapDefinition, pos: Vec3): string {
       return c.name;
     }
   }
-  return pos.y >= 3.2 ? '1. OG — Werk 04' : 'Erdgeschoss — Werk 04';
+  return pos.y >= 3.2 ? `1. OG — ${map.name}` : `Erdgeschoss — ${map.name}`;
 }

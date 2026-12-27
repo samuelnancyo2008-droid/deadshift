@@ -666,70 +666,130 @@ export class MaterialLibrary {
     );
 
     // =========================================================================
-    // VALORANT STUDIO 12-SURFACE HIGH-CONTRAST BIOME LIBRARY (512x512 PBR!)
+    // VALORANT STUDIO v7 PAINTERLY HIGH-CONTRAST BIOME LIBRARY (512x512 PBR!)
+    // Hand-painted top-left bevel highlights, irregular masonry, plaster peels,
+    // bolted panel seams, rain streaks & micro-grime variation!
     // =========================================================================
 
-    // V1. Mediterranean Ashlar Limestone Blocks (HAVEN COAST Walls)
+    // V1. Mediterranean Painterly Ashlar Limestone + Plaster-over-Brick Reveals (HAVEN COAST Walls)
     this.sets.set(
       'ashlar_stone',
-      this.generatePBRSet(512, 1.65, (x, y, s) => {
+      this.generatePBRSet(512, 1.85, (x, y, s) => {
         const rowH = s / 8;
         const row = Math.floor(y / rowH);
-        const blockW = s / 4;
-        const sx = (x + (row % 2) * (blockW * 0.5)) % s;
+        // Irregular multi-width blocks per row (breaks repetitive grid!)
+        const rowBlocks = row % 3 === 0 ? 3 : row % 3 === 1 ? 4 : 5;
+        const blockW = s / rowBlocks;
+        const sx = (x + (row * 73) % s) % s;
         const col = Math.floor(sx / blockW);
         const lx = sx % blockW;
         const ly = y % rowH;
-        const mortar = lx < 4 || ly < 4;
-        const edgeChisel = !mortar && (lx < 8 || ly < 8 || lx > blockW - 5 || ly > rowH - 5);
-        const n1 = this.fbm(x * 0.025, y * 0.025);
-        const n2 = this.fbm(x * 0.09, y * 0.09);
-        const blockHash = this.hash2(col * 13 + 1, row * 29 + 7);
-        let h = 0.56 + (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.08 + (blockHash - 0.5) * 0.1;
-        if (mortar) h = 0.16;
-        else if (edgeChisel) h -= 0.12;
-        const warmShift = (blockHash - 0.5) * 0.14;
-        const lum = mortar ? 0.44 : Math.max(0.58, Math.min(0.98, 0.86 + warmShift + (n1 - 0.5) * 0.14));
+        const jitter = (this.fbm(x * 0.08, y * 0.08) - 0.5) * 3.2;
+        const mortar = lx < 3.8 + jitter * 0.35 || ly < 3.8 + jitter * 0.35;
+        const topLeftHighlight = !mortar && (lx < 9.5 || ly < 8.5);
+        const botRightShadow = !mortar && (lx > blockW - 6.5 || ly > rowH - 6.5);
+        const n1 = this.fbm(x * 0.022, y * 0.022);
+        const n2 = this.fbm(x * 0.095, y * 0.095);
+        const plasterMask = this.fbm(x * 0.011 + 5.2, y * 0.011 + 2.7);
+        const isSmoothStucco = plasterMask > 0.61;
+        const rainStreak = this.fbm(x * 0.11, y * 0.009) > 0.66 ? 0.07 : 0;
+        const blockHash = this.hash2(col * 17 + 3, row * 31 + 7);
+
+        if (isSmoothStucco) {
+          // Warm hand-troweled Mediterranean stucco patch with soft peel rim!
+          const rim = plasterMask < 0.635;
+          const h = rim ? 0.72 : 0.64 + (n1 - 0.5) * 0.12 + (n2 - 0.5) * 0.05;
+          const lum = (rim ? 0.96 : 0.91 + (n1 - 0.5) * 0.1) - rainStreak;
+          return {
+            r: lum * 1.03,
+            g: lum * 0.99,
+            b: lum * 0.93,
+            h,
+            rough: 0.76 + (n2 - 0.5) * 0.1,
+          };
+        }
+
+        let h = 0.54 + (n1 - 0.5) * 0.17 + (n2 - 0.5) * 0.08 + (blockHash - 0.5) * 0.1;
+        if (mortar) h = 0.13;
+        else if (topLeftHighlight) h += 0.1;
+        else if (botRightShadow) h -= 0.14;
+
+        const warmShift = (blockHash - 0.5) * 0.18;
+        const isWarmBrick = blockHash > 0.78;
+        let lum = mortar
+          ? 0.39
+          : Math.max(
+              0.55,
+              Math.min(
+                0.99,
+                0.84 +
+                  warmShift +
+                  (n1 - 0.5) * 0.14 +
+                  (topLeftHighlight ? 0.07 : 0) -
+                  (botRightShadow ? 0.09 : 0) -
+                  rainStreak
+              )
+            );
         return {
-          r: lum * (1.02 + warmShift * 0.2),
-          g: lum * 0.99,
-          b: lum * (0.94 - warmShift * 0.2),
+          r: Math.min(1, lum * (isWarmBrick ? 1.1 : 1.03 + warmShift * 0.18)),
+          g: Math.min(1, lum * (isWarmBrick ? 0.91 : 0.99)),
+          b: Math.min(1, lum * (isWarmBrick ? 0.79 : 0.92 - warmShift * 0.18)),
           h,
           rough: mortar ? 0.96 : 0.78 + (n2 - 0.5) * 0.14,
         };
       })
     );
 
-    // V2. Mediterranean Interlocking Cobble / Flagstone Plaza (HAVEN COAST Floors)
+    // V2. Mediterranean Painterly Flagstone / Cobble Plaza with Sunlit Bevels & Moss Grout (HAVEN COAST Floors)
     this.sets.set(
       'cobble_plaza',
-      this.generatePBRSet(512, 1.55, (x, y, s) => {
+      this.generatePBRSet(512, 1.72, (x, y, s) => {
         const cell = s / 8;
         const row = Math.floor(y / cell);
-        const sx = (x + (row % 2) * (cell * 0.42)) % s;
-        const col = Math.floor(sx / cell);
-        const lx = sx % cell;
+        const cellW = row % 2 === 0 ? cell * 1.3333 : cell;
+        const sx = (x + (row % 3) * (cell * 0.45)) % s;
+        const col = Math.floor(sx / cellW);
+        const lx = sx % cellW;
         const ly = y % cell;
-        const n = this.fbm(x * 0.035, y * 0.035);
-        const grout = lx < 3.5 || ly < 3.5;
-        const dome = Math.sin((lx / cell) * Math.PI) * Math.sin((ly / cell) * Math.PI);
-        const bh = this.hash2(col * 19, row * 37);
-        let h = grout ? 0.14 : 0.48 + dome * 0.22 + (n - 0.5) * 0.1;
-        const lum = grout ? 0.38 : Math.max(0.56, Math.min(0.96, 0.8 + (bh - 0.5) * 0.18 + dome * 0.08));
+        const n = this.fbm(x * 0.032, y * 0.032);
+        const micro = this.fbm(x * 0.13, y * 0.13);
+        const grout = lx < 3.6 || ly < 3.6;
+        const tlBevel = !grout && (lx < 7.5 || ly < 7.5);
+        const brBevel = !grout && (lx > cellW - 5.5 || ly > cell - 5.5);
+        const dome = Math.sin((lx / cellW) * Math.PI) * Math.sin((ly / cell) * Math.PI);
+        const bh = this.hash2(col * 19 + 5, row * 37 + 11);
+        const moss = grout && n > 0.58;
+        const h = grout ? 0.12 : 0.48 + dome * 0.22 + (n - 0.5) * 0.1 + (tlBevel ? 0.08 : 0) - (brBevel ? 0.1 : 0);
+        const lum = grout
+          ? moss
+            ? 0.42
+            : 0.34
+          : Math.max(
+              0.52,
+              Math.min(
+                0.98,
+                0.79 +
+                  (bh - 0.5) * 0.2 +
+                  dome * 0.08 +
+                  (tlBevel ? 0.07 : 0) -
+                  (brBevel ? 0.08 : 0) +
+                  (micro - 0.5) * 0.06
+              )
+            );
         return {
-          r: lum * 1.02,
-          g: lum * 0.99,
-          b: lum * 0.95,
+          r: lum * (moss ? 0.78 : 1.03),
+          g: lum * (moss ? 1.05 : 0.99),
+          b: lum * (moss ? 0.74 : 0.93),
           h,
-          rough: grout ? 0.96 : 0.58 + (1 - dome) * 0.24,
+          rough: grout ? 0.96 : 0.52 + (1 - dome) * 0.28,
         };
       })
     );
 
-    // V3. Cyber-Tokyo Architectural Titanium Cladding (NEO SHIBUYA Walls)
+    // V3. Cyber-Tokyo Architectural Titanium Cladding with Rivets, Louvers & Tech Seams (NEO SHIBUYA Walls)
     this.sets.set(
       'cyber_panel',
-      this.generatePBRSet(512, 1.55, (x, y, s) => {
+      this.generatePBRSet(512, 1.72, (x, y, s) => {
         const pw = s / 2;
         const ph = s / 4;
         const px = x % pw;
@@ -737,57 +797,88 @@ export class MaterialLibrary {
         const idxX = Math.floor(x / pw);
         const idxY = Math.floor(y / ph);
         const brush = this.fbm(x * 0.014, y * 0.24);
+        const streak = this.fbm(x * 0.09, y * 0.01);
         const deepSeam = px < 5 || py < 5;
         const innerLine = !deepSeam && (px < 9 || py < 9);
+        const bevelHi = !deepSeam && (px === 6 || py === 6 || px === 7 || py === 7);
+        const bolt =
+          !deepSeam &&
+          ((px > 14 && px < 22) || (px > pw - 22 && px < pw - 14)) &&
+          ((py > 14 && py < 22) || (py > ph - 22 && py < ph - 14));
         const louver =
-          idxY % 2 === 1 && px > 24 && px < pw - 24 && py > 24 && py < ph - 24 && py % 10 < 4;
-        const h = deepSeam ? 0.12 : louver ? 0.28 : innerLine ? 0.46 : 0.58 + (brush - 0.5) * 0.08;
-        const tone = ((idxX + idxY) % 2 === 0 ? 0.9 : 0.8) + (brush - 0.5) * 0.08;
-        const lum = deepSeam ? 0.26 : louver ? 0.46 : tone;
+          idxY % 2 === 1 && px > 26 && px < pw - 26 && py > 22 && py < ph - 22 && py % 9 < 4;
+        const accentStripe = idxY === 0 && py > ph - 14 && py < ph - 8 && px > 18 && px < pw - 18;
+        const h = deepSeam
+          ? 0.1
+          : louver
+            ? 0.24
+            : bolt
+              ? 0.78
+              : bevelHi
+                ? 0.68
+                : innerLine
+                  ? 0.44
+                  : 0.58 + (brush - 0.5) * 0.09;
+        const tone = ((idxX + idxY) % 2 === 0 ? 0.91 : 0.8) + (brush - 0.5) * 0.08 - (streak > 0.68 ? 0.06 : 0);
+        const lum = deepSeam ? 0.24 : louver ? 0.42 : bolt ? 0.98 : bevelHi ? 0.98 : accentStripe ? 0.96 : tone;
         return {
-          r: lum * 0.96,
-          g: lum * 0.99,
-          b: lum * 1.05,
+          r: lum * (accentStripe ? 0.86 : 0.96),
+          g: lum * (accentStripe ? 1.04 : 0.99),
+          b: Math.min(1, lum * (accentStripe ? 1.12 : 1.06)),
           h,
-          rough: deepSeam ? 0.88 : louver ? 0.65 : 0.3 + (brush - 0.5) * 0.12,
+          rough: deepSeam ? 0.88 : louver ? 0.64 : bolt ? 0.22 : 0.28 + (brush - 0.5) * 0.12,
         };
       })
     );
 
-    // V4. Rain-Slick Cyber Rooftop Asphalt with Specular Puddles (NEO SHIBUYA Floors)
+    // V4. Rain-Slick Cyber Rooftop Asphalt with Specular Puddles & Aggregate Grit (NEO SHIBUYA Floors)
     this.sets.set(
       'wet_asphalt',
-      this.generatePBRSet(512, 1.35, (x, y, s) => {
-        const puddleNoise = this.fbm(x * 0.012 + 2.1, y * 0.012 + 4.7);
-        const grit = this.fbm(x * 0.14, y * 0.14);
-        const slabLine = x % (s / 2) < 4 || y % (s / 2) < 4;
-        const isWet = puddleNoise > 0.54 && !slabLine;
-        const wetStrength = isWet ? Math.min(1, (puddleNoise - 0.54) * 5.2) : 0;
-        const h = slabLine ? 0.18 : 0.5 + (grit - 0.5) * 0.22 * (1 - wetStrength * 0.8);
-        const rough = slabLine ? 0.92 : 0.84 * (1 - wetStrength) + 0.11 * wetStrength;
-        const lum = slabLine ? 0.34 : (0.76 + (grit - 0.5) * 0.16) * (1 - wetStrength * 0.28);
-        return { r: lum * 0.94, g: lum * 0.98, b: lum * 1.06, h, rough };
+      this.generatePBRSet(512, 1.48, (x, y, s) => {
+        const puddleNoise = this.fbm(x * 0.011 + 2.1, y * 0.011 + 4.7);
+        const grit = this.fbm(x * 0.16, y * 0.16);
+        const slabLine = x % (s / 2) < 4.5 || y % (s / 2) < 4.5;
+        const tarSeal = !slabLine && (x % (s / 2) < 8 || y % (s / 2) < 8);
+        const isWet = puddleNoise > 0.52 && !slabLine;
+        const wetStrength = isWet ? Math.min(1, (puddleNoise - 0.52) * 5.0) : 0;
+        const h = slabLine ? 0.15 : 0.5 + (grit - 0.5) * 0.24 * (1 - wetStrength * 0.85);
+        const rough = slabLine ? 0.92 : tarSeal ? 0.34 : 0.85 * (1 - wetStrength) + 0.09 * wetStrength;
+        const lum = slabLine
+          ? 0.28
+          : tarSeal
+            ? 0.42
+            : (0.78 + (grit - 0.5) * 0.18) * (1 - wetStrength * 0.24);
+        return { r: lum * 0.93, g: lum * 0.98, b: Math.min(1, lum * 1.08), h, rough };
       })
     );
 
-    // V5. Arctic Polar Station Corrugated Steel Cladding (ALPINE SPIRE Walls)
+    // V5. Arctic Polar Station Bolted Ribbed Cladding with Frost Weathering (ALPINE SPIRE Walls)
     this.sets.set(
       'arctic_cladding',
-      this.generatePBRSet(512, 1.75, (x, y, s) => {
+      this.generatePBRSet(512, 1.88, (x, y, s) => {
         const rib = Math.sin((y / s) * Math.PI * 2 * 16);
-        const seamV = x < 6 || Math.abs(x - s / 2) < 4 || x > s - 6;
-        const flangeH = y < 8 || Math.abs(y - s / 2) < 6;
-        const frost = this.fbm(x * 0.03, y * 0.03);
-        let h = 0.52 + rib * 0.22;
+        const seamV = x < 6 || Math.abs(x - s / 2) < 4.5 || x > s - 6;
+        const flangeH = y < 9 || Math.abs(y - s / 2) < 7;
+        const bolt = flangeH && (x % 32 > 12 && x % 32 < 20);
+        const frost = this.fbm(x * 0.032, y * 0.032);
+        const frostPatch = frost > 0.64 && !seamV ? (frost - 0.64) * 1.4 : 0;
+        let h = 0.52 + rib * 0.24;
         if (flangeH) h = 0.78;
-        if (seamV) h = 0.14;
-        const lum = seamV ? 0.3 : flangeH ? 0.96 : 0.78 + rib * 0.16 + (frost - 0.5) * 0.08;
+        if (bolt) h = 0.94;
+        if (seamV) h = 0.12;
+        const lum = seamV
+          ? 0.26
+          : bolt
+            ? 1.0
+            : flangeH
+              ? 0.95
+              : Math.min(1, 0.78 + rib * 0.17 + frostPatch * 0.22);
         return {
-          r: lum * 0.97,
-          g: lum,
-          b: lum * 1.04,
+          r: lum * (0.97 + frostPatch * 0.04),
+          g: lum * (1.0 + frostPatch * 0.03),
+          b: Math.min(1, lum * (1.04 + frostPatch * 0.06)),
           h,
-          rough: seamV ? 0.85 : 0.36 + (1 - Math.abs(rib)) * 0.18,
+          rough: seamV ? 0.86 : frostPatch > 0.1 ? 0.72 : 0.34 + (1 - Math.abs(rib)) * 0.18,
         };
       })
     );
@@ -795,43 +886,68 @@ export class MaterialLibrary {
     // V6. Sculpted Wind-Rippled Glacier Snow (ALPINE SPIRE Floors)
     this.sets.set(
       'glacier_snow',
-      this.generatePBRSet(512, 1.3, (x, y) => {
+      this.generatePBRSet(512, 1.38, (x, y) => {
         const drift = this.fbm(x * 0.015 + y * 0.008, y * 0.038);
         const sparkle = this.fbm(x * 0.22, y * 0.22);
-        const h = 0.5 + (drift - 0.5) * 0.38 + (sparkle - 0.5) * 0.08;
+        const h = 0.5 + (drift - 0.5) * 0.4 + (sparkle - 0.5) * 0.08;
         const shadowDip = Math.max(0, 0.52 - drift);
-        const lum = Math.max(0.68, Math.min(1.0, 0.95 - shadowDip * 0.42));
+        const lum = Math.max(0.66, Math.min(1.0, 0.95 - shadowDip * 0.44));
         return {
           r: lum * (0.96 - shadowDip * 0.16),
           g: lum * (0.99 - shadowDip * 0.06),
           b: Math.min(1.0, lum * 1.04),
           h,
-          rough: sparkle > 0.66 ? 0.28 : 0.78,
+          rough: sparkle > 0.64 ? 0.24 : 0.78,
         };
       })
     );
 
-    // V7. Carved Golden Desert Sandstone Masonry (SOLAR OASIS Walls)
+    // V7. Carved Golden Desert Sandstone Masonry + Carved Frieze & Eroded Plaster (SOLAR OASIS Walls)
     this.sets.set(
       'desert_masonry',
-      this.generatePBRSet(512, 1.8, (x, y, s) => {
+      this.generatePBRSet(512, 1.92, (x, y, s) => {
         const rowH = s / 6;
         const row = Math.floor(y / rowH);
-        const blockW = s / 3;
-        const sx = (x + (row % 2) * (blockW * 0.5)) % s;
+        const cols = row % 2 === 0 ? 3 : 4;
+        const blockW = s / cols;
+        const sx = (x + (row * 67) % s) % s;
         const col = Math.floor(sx / blockW);
         const lx = sx % blockW;
         const ly = y % rowH;
-        const joint = lx < 5 || ly < 5;
-        const frieze = row === 2 && ly > rowH * 0.28 && ly < rowH * 0.72 && ((Math.floor(x / 16) + Math.floor(y / 16)) % 2 === 0);
+        const joint = lx < 4.8 || ly < 4.8;
+        const tlEdge = !joint && (lx < 10 || ly < 9);
+        const brEdge = !joint && (lx > blockW - 7 || ly > rowH - 7);
+        const frieze =
+          row === 2 &&
+          ly > rowH * 0.24 &&
+          ly < rowH * 0.76 &&
+          (Math.floor(x / 16) + Math.floor(y / 16)) % 2 === 0;
         const sand = this.fbm(x * 0.025, y * 0.07);
-        const bh = this.hash2(col * 17, row * 23);
-        let h = joint ? 0.14 : 0.56 + (sand - 0.5) * 0.16 + (frieze ? 0.16 : 0);
-        const lum = joint ? 0.38 : Math.max(0.54, Math.min(0.98, 0.84 + (bh - 0.5) * 0.16 + (frieze ? 0.09 : 0)));
+        const bh = this.hash2(col * 17 + 2, row * 23 + 9);
+        let h = joint
+          ? 0.12
+          : 0.56 +
+            (sand - 0.5) * 0.17 +
+            (frieze ? 0.18 : 0) +
+            (tlEdge ? 0.09 : 0) -
+            (brEdge ? 0.12 : 0);
+        const lum = joint
+          ? 0.35
+          : Math.max(
+              0.52,
+              Math.min(
+                0.99,
+                0.84 +
+                  (bh - 0.5) * 0.18 +
+                  (frieze ? 0.1 : 0) +
+                  (tlEdge ? 0.06 : 0) -
+                  (brEdge ? 0.08 : 0)
+              )
+            );
         return {
-          r: lum * 1.05,
+          r: Math.min(1, lum * 1.06),
           g: lum * 0.96,
-          b: lum * 0.84,
+          b: lum * 0.82,
           h,
           rough: joint ? 0.96 : 0.84 + (sand - 0.5) * 0.1,
         };

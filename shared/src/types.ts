@@ -106,7 +106,26 @@ export type MapPropKind =
   | 'glass_pergola'
   | 'market_stall'
   | 'wall_sign'
-  | 'barrel_stack';
+  | 'barrel_stack'
+  // DEADSHIFT v7 — 18 Signature Valorant Set-Dressing & Storytelling Props
+  | 'cafe_table'
+  | 'street_lamp'
+  | 'ramen_stall'
+  | 'metro_shelter'
+  | 'cargo_pallet'
+  | 'parked_vehicle'
+  | 'fountain_basin'
+  | 'power_cables'
+  | 'hanging_vines'
+  | 'solar_array'
+  | 'server_rack'
+  | 'sandbag_wall'
+  | 'ceramic_amphorae'
+  | 'lounge_cabana'
+  | 'snow_bank'
+  | 'bollard_row'
+  | 'traffic_cone_set'
+  | 'wall_mural';
 
 export interface MapProp {
   kind: MapPropKind;

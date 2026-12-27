@@ -29,7 +29,9 @@ import {
 } from '@deadshift/shared';
 import { DeadshiftAssetLoader } from './assetLoader.js';
 import { buildArchitecturalMap } from './mapArchitect.js';
+import { buildMapDecals } from './mapDecals.js';
 import {
+  buildAllMapPropsBatched,
   buildDetailedMapProp,
   buildEpicHorizonVista,
   type AnimatedMapElement,
@@ -383,6 +385,12 @@ export class DeadshiftRenderer {
 
     this.assets.onAssetLoaded(() => this.handleAssetsUpdated());
     this.assets.startPreload(this.renderer);
+
+    (window as unknown as Record<string, unknown>).__deadshiftPerf = () => ({
+      calls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      geometries: this.renderer.info.memory.geometries,
+    });
 
     // Muzzle flash star + intense momentary orange point light
     this.muzzleFlashLight = new THREE.PointLight(0xffb454, 0, 11);
@@ -1245,10 +1253,13 @@ export class DeadshiftRenderer {
     bounceLight.position.set(-sunNorm.x * 40, 22, -sunNorm.z * 40);
     this.mapGroup.add(bounceLight);
 
-    // 3. Full Valorant 3-Tier Architectural Kitbashing (Walls, Plinths, 1.58m Trims, I-Beams, Stairs, Site Art!)
+    // 3. Full Valorant Deep Architecture Engine (GPU-Batched Walls, Roofs, Windows, Doors, Stairs, Site Art!)
     this.mapGroup.add(
       buildArchitecturalMap(map, theme, this.mats, this.assets, this.quality)
     );
+
+    // 3b. Procedural Valorant Floor & Wall Storytelling Decals (Wayfinding Arrows, Crosswalks, Manholes, Mosaics, Plaster Peels!)
+    this.mapGroup.add(buildMapDecals(map, theme));
 
     // 4. Map Accent Lights
     for (const l of map.lights) {
@@ -1262,11 +1273,15 @@ export class DeadshiftRenderer {
       this.mapGroup.add(pt);
     }
 
-    // 5. All 26 Detailed Biome Props, String Lights, Banners, Wayfinding Signs & Animated Water!
-    if (map.props) {
-      for (const prop of map.props) {
-        this.mapGroup.add(buildDetailedMapProp(prop, theme, propCtx));
-      }
+    // 5. All 44 Detailed Biome Props Batched via StaticBatchBuilder (~25 GPU Draw Calls!)
+    if (map.props && map.props.length > 0) {
+      this.mapGroup.add(buildAllMapPropsBatched(map.props, theme, propCtx));
+    }
+
+    // 5b. Living Biome Atmospheric Particles (Falling Sakura Petals, Swirling Snowflakes, Sunlit Pollen & Sand Glitter!)
+    const atmoPts = this.createBiomeAtmosphereParticles(theme, map.bounds, propCtx.animated);
+    if (atmoPts) {
+      this.mapGroup.add(atmoPts);
     }
 
     // 6. Shooting Range Wallbang Station Signage
@@ -1305,6 +1320,117 @@ export class DeadshiftRenderer {
       blending: THREE.AdditiveBlending,
     });
     return new THREE.Mesh(geo, mat);
+  }
+
+  /** Creates biome-specific animated atmospheric particle systems (Sakura Petals, Snowflakes, Desert Glitter, Sunlit Motes) */
+  private createBiomeAtmosphereParticles(
+    theme: MapTheme,
+    bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+    animated: AnimatedMapElement[]
+  ): THREE.Points | null {
+    const arch = theme.archStyle ?? 'industrial_ruhr';
+    const isSnow = arch === 'arctic_tech';
+    const isSakura = arch === 'cyber_tokyo';
+    const isDesert = arch === 'desert_citadel';
+    const isIndustrial = arch === 'industrial_ruhr';
+
+    const count =
+      this.quality === 'medium'
+        ? 90
+        : isSnow
+          ? 340
+          : isSakura
+            ? 240
+            : isDesert
+              ? 200
+              : 170;
+
+    const minX = bounds.minX;
+    const maxX = bounds.maxX;
+    const minZ = bounds.minZ;
+    const maxZ = bounds.maxZ;
+    const maxY = 12.5;
+
+    const positions = new Float32Array(count * 3);
+    const phases = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = minX + Math.random() * (maxX - minX);
+      positions[i * 3 + 1] = 0.4 + Math.random() * maxY;
+      positions[i * 3 + 2] = minZ + Math.random() * (maxZ - minZ);
+      phases[i] = Math.random() * Math.PI * 2;
+    }
+
+    // Soft circular/petal sprite texture so particles look lush instead of harsh square pixels!
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d')!;
+    if (isSakura) {
+      ctx.fillStyle = '#fbcfe8';
+      ctx.beginPath();
+      ctx.ellipse(16, 16, 13, 7, 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.ellipse(16, 16, 8, 4, 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.55, 'rgba(255,255,255,0.75)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 32, 32);
+    }
+    const spriteTex = new THREE.CanvasTexture(c);
+    spriteTex.colorSpace = THREE.SRGBColorSpace;
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      map: spriteTex,
+      color: isSakura
+        ? 0xffffff
+        : isSnow
+          ? 0xf0f9ff
+          : isDesert
+            ? 0xfcd34d
+            : isIndustrial
+              ? 0xfed7aa
+              : 0xfef08a,
+      size: isSakura ? 0.24 : isSnow ? 0.16 : 0.12,
+      transparent: true,
+      opacity: isSakura ? 0.88 : isSnow ? 0.78 : 0.48,
+      depthWrite: false,
+    });
+
+    const pts = new THREE.Points(geo, mat);
+    const fallSpeed = isSnow ? 1.45 : isSakura ? 0.68 : isIndustrial ? -0.18 : 0.14;
+    const windX = isSnow ? 1.35 : isSakura ? 0.75 : isDesert ? 1.65 : 0.28;
+    const windZ = isSnow ? 0.55 : isSakura ? 0.42 : isDesert ? 0.45 : 0.16;
+
+    animated.push({
+      update: (t, dt) => {
+        const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < count; i++) {
+          let x = pos.getX(i) + (windX + Math.sin(t * 1.1 + phases[i]) * 0.45) * dt;
+          let y = pos.getY(i) - fallSpeed * dt + Math.cos(t * 0.9 + phases[i]) * 0.08 * dt;
+          let z = pos.getZ(i) + (windZ + Math.cos(t * 0.85 + phases[i]) * 0.35) * dt;
+
+          if (y < 0.2) y = maxY;
+          else if (y > maxY + 0.5) y = 0.4;
+          if (x > maxX) x = minX;
+          else if (x < minX) x = maxX;
+          if (z > maxZ) z = minZ;
+          else if (z < minZ) z = maxZ;
+
+          pos.setXYZ(i, x, y, z);
+        }
+        pos.needsUpdate = true;
+      },
+    });
+
+    return pts;
   }
 
   private createDustParticles(
