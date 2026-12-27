@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DEADSHIFT — Next-Gen 3v3 Tactical FPS</title>
+    <script type="module" crossorigin src="./assets/index-B1c48-nn.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-D8QH87lb.css">
+  </head>
+  <body>
+    <div id="app">
+      <!-- 3D WebGL2 Full-Viewport Canvas -->
+      <div id="viewport"></div>
+
+      <!-- Flashbang Whiteout & Damage Vignette Overlays -->
+      <div id="flash-overlay"></div>
+      <div id="damage-vignette"></div>
+
+      <!-- Sniper Scope Overlay (full ADS on AX-50 Longshot with Scope) -->
+      <div id="sniper-scope" class="hidden">
+        <div class="scope-ring"></div>
+        <div class="scope-h"></div>
+        <div class="scope-v"></div>
+        <div class="scope-mil-h"></div>
+        <div class="scope-mil-v"></div>
+        <div class="scope-dot"></div>
+      </div>
+
+      <!-- 2x Tactical LPVO / ACOG Scope Overlay (crystal-clear environment view + peripheral exterior) -->
+      <div id="tactical-scope" class="hidden">
+        <div class="tscope-housing">
+          <div class="tscope-turret-top"></div>
+          <div class="tscope-turret-right"></div>
+          <div class="tscope-glass-rim"></div>
+          <div class="tscope-stadia-l"></div>
+          <div class="tscope-stadia-r"></div>
+          <div class="tscope-bdc"></div>
+          <div class="tscope-chevron"></div>
+        </div>
+      </div>
+
+      <!-- Projected World Overlay (Teammate Chevrons, Range Popups) -->
+      <div id="world-markers"></div>
+
+      <!-- ================================================================= -->
+      <!-- FORTNITE-STYLE 3D SQUAD PODIUM LOBBY & MAP DISCOVERY MENU         -->
+      <!-- ================================================================= -->
+      <div id="main-menu" class="aaa-menu">
+        <!-- Light airy gradient scrims (sunlit 3D Sky-Island & 3 Squad Podiums shine through!) -->
+        <div class="menu-scrim-top"></div>
+        <div class="menu-scrim-bot"></div>
+
+        <!-- FORTNITE / VALORANT CENTERED TOP NAVIGATION BAR -->
+        <header id="aaa-topbar">
+          <div class="topbar-brand">
+            <div class="brand-emblem">DS</div>
+            <div>
+              <div class="brand-wordmark">DEADSHIFT</div>
+              <div class="brand-subtag">TACTICAL OPERATIONS // SPEC-OPS 3v3</div>
+            </div>
+          </div>
+
+          <nav class="topbar-nav" role="tablist">
+            <button class="nav-tab active" data-nav="play">EINSATZ</button>
+            <button class="nav-tab" data-nav="gunsmith">WAFFENKAMMER</button>
+            <button class="nav-tab" data-nav="maps">SEKTOREN (6)</button>
+            <button class="nav-tab" data-nav="range">SCHIESSSTAND</button>
+            <button class="nav-tab" data-nav="career">AKTE</button>
+            <button class="nav-tab" data-nav="options">OPTIONEN</button>
+          </nav>
+
+          <div class="topbar-profile">
+            <div class="op-rank-pill" id="topbar-rank">TIER I</div>
+            <div class="op-identity">
+              <div id="topbar-name" class="op-name">OPERATOR</div>
+              <div id="topbar-sub" class="op-sub">K/D 0.00 · ULTRA</div>
+            </div>
+          </div>
+        </header>
+
+        <!-- --------------------------------------------------------------- -->
+        <!-- TAB 1: SPIELEN — Fortnite 3D 3-Podium Squad Stage + Play Dock   -->
+        <!-- --------------------------------------------------------------- -->
+        <section id="tab-play" class="menu-tab-view">
+          <!-- 3D-Projected Floating Overhead Squad Podium Nameplates -->
+          <div id="squad-podium-tags" class="squad-podium-tags">
+            <div id="podium-tag-0" class="podium-tag podium-hero"></div>
+            <div id="podium-tag-1" class="podium-tag podium-mate"></div>
+            <div id="podium-tag-2" class="podium-tag podium-mate"></div>
+          </div>
+
+          <!-- Compact Top-Left Locker & Active Squad-Room Card (keeps Left Podium unobstructed!) -->
+          <aside class="fn-left-hud">
+            <button id="btn-play-loadout-preview" class="loadout-mini-card">
+              <div class="lmc-top">
+                <span class="lmc-kicker">SPIND · LOADOUT</span>
+                <span class="lmc-edit">WAFFEN &amp; VISIERE →</span>
+              </div>
+              <div id="lmc-primary-name" class="lmc-weapon">K-47 VANGUARD</div>
+              <div id="lmc-mods" class="lmc-mods">Rotpunkt · Winkelgriff · Smoke + Flash</div>
+            </button>
+
+            <div class="faction-preview-card">
+              <span class="fpc-label">UNIFORM</span>
+              <div class="faction-preview-toggle">
+                <button id="btn-preview-atk" class="fpt-btn" type="button">ANGREIFER</button>
+                <button id="btn-preview-def" class="fpt-btn active" type="button">VERTEIDIGER</button>
+              </div>
+            </div>
+
+            <!-- Live Inline Fortnite 3D Squad-Lobby Bar (active when in a multiplayer room!) -->
+            <div id="inline-lobby-panel" class="inline-lobby-panel hidden">
+              <div class="ilp-head">
+                <div>
+                  <div class="ilp-kicker">LIVE 3D SQUAD-LOBBY</div>
+                  <div class="ilp-code-row">
+                    <span>CODE:</span>
+                    <b id="inline-lobby-code">------</b>
+                  </div>
+                </div>
+                <button id="btn-inline-leave" class="btn btn-danger btn-xs" type="button">VERLASSEN</button>
+              </div>
+
+              <div class="ilp-actions">
+                <button id="btn-inline-copy" class="btn btn-cyan btn-xs" type="button">EINLADUNGSLINK KOPIEREN</button>
+                <button id="btn-inline-roster" class="btn btn-outline btn-xs" type="button">TEAMS (3v3)</button>
+              </div>
+
+              <div class="ilp-team-switch">
+                <button id="btn-inline-team-atk" class="ilp-team-btn" type="button">ATK (0/3)</button>
+                <button id="btn-inline-team-def" class="ilp-team-btn" type="button">DEF (0/3)</button>
+              </div>
+
+              <div id="inline-lobby-roster" class="ilp-roster"></div>
+            </div>
+          </aside>
+
+          <!-- Center-Bottom Subtle 3D Stage Hint -->
+          <div class="stage-controls-bar">
+            <div class="stage-hint">EINSATZBASIS · ZIEHEN ZUM DREHEN · [Q/E] LEHNEN · [H] HARDCORE-HUD · [I] INSPIZIEREN</div>
+          </div>
+
+          <!-- Bottom-Right Fortnite Discovery Card + Mode Switcher + Yellow SPIELEN! CTA -->
+          <div class="play-cta-dock fn-play-dock">
+            <!-- 4-Pill Mode Selector -->
+            <div class="fn-mode-pills" role="group" aria-label="Spielmodus">
+              <button class="mode-tile active" data-mode="solo" type="button">SOLO 3v3</button>
+              <button class="mode-tile" data-mode="quickplay" type="button">QUICK-MATCH</button>
+              <button class="mode-tile" data-mode="private" type="button">SQUAD-LOBBY</button>
+              <button class="mode-tile" data-mode="range" type="button">TESTBAHN</button>
+            </div>
+
+            <!-- Contextual Compact Mode Settings -->
+            <div id="mode-config-solo" class="mode-config-box">
+              <div style="margin-bottom:8px">
+                <label class="field-label" for="solo-ruleset-select">SPIELREGELN</label>
+                <select id="solo-ruleset-select">
+                  <option value="team_deathmatch" selected>5-Min Team Deathmatch (Respawn · 3s Schutz)</option>
+                  <option value="bomb_defuse">3v3 Bomben-Modus (Taktik · First to 7)</option>
+                </select>
+              </div>
+              <div class="cfg-grid">
+                <div>
+                  <label class="field-label" for="solo-team-select">EINHEIT</label>
+                  <select id="solo-team-select">
+                    <option value="attack">Shadow Task Force (Amber)</option>
+                    <option value="defense" selected>Ghost Division (Cyan)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="solo-diff-select">BOT-STÄRKE</label>
+                  <select id="solo-diff-select">
+                    <option value="recruit">Rekrut</option>
+                    <option value="tactician" selected>Taktiker</option>
+                    <option value="elite">Elite</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div id="mode-config-quickplay" class="mode-config-box hidden">
+              <div class="cfg-inline-row">
+                <label class="field-label" for="qp-diff-select">BOT-FILL</label>
+                <select id="qp-diff-select">
+                  <option value="recruit">Rekrut</option>
+                  <option value="tactician" selected>Taktiker</option>
+                  <option value="elite">Elite</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="mode-config-private" class="mode-config-box hidden">
+              <label class="field-label" for="lobby-code-input">SQUAD-CODE BEITRETEN ODER UNTEN NEU ERSTELLEN</label>
+              <div class="join-row">
+                <input
+                  id="lobby-code-input"
+                  type="text"
+                  maxlength="6"
+                  placeholder="6-STELLIG"
+                />
+                <button id="btn-join-lobby" class="btn btn-cyan btn-sm" type="button">BEITRETEN</button>
+              </div>
+            </div>
+
+            <div id="mp-server-url-box" class="mode-config-box hidden">
+              <label class="field-label" for="mp-server-url-input">MULTIPLAYER-SERVER-URL (CLOUD / TUNNEL)</label>
+              <input
+                id="mp-server-url-input"
+                type="url"
+                placeholder="https://deadshift.onrender.com"
+              />
+            </div>
+
+            <div id="mode-config-range" class="mode-config-box hidden">
+              <div class="cfg-rules-strip">
+                <span>Unendlich Munition</span>
+                <span>4-Stufen-Reload [R]</span>
+                <span>Inspect [I]</span>
+                <span>Wallbang-Test</span>
+              </div>
+            </div>
+
+            <!-- Fortnite Map Discovery Preview Card -->
+            <button id="btn-open-map-picker" class="fn-map-card" type="button">
+              <div id="discovery-card-art" class="fn-map-art">
+                <span id="discovery-card-code" class="fn-map-code">MAP 01 · MITTELMEER-KÜSTE</span>
+                <span class="fn-map-change">KARTE ÄNDERN ▲</span>
+              </div>
+              <div class="fn-map-body">
+                <div>
+                  <div id="discovery-card-title" class="fn-map-title">HAVEN COAST</div>
+                  <div id="discovery-card-loc" class="fn-map-loc">Amalfi-Festung · 3v3 Bomb/Defuse</div>
+                </div>
+                <span class="fn-map-pill">6 MAPS</span>
+              </div>
+            </button>
+
+            <div id="mp-status-text" class="cta-status"></div>
+
+            <!-- Iconic Skewed Fortnite Yellow/Gold SPIELEN! / BEREIT! Button -->
+            <button id="btn-deploy-cta" class="btn-deploy" type="button">
+              <span id="deploy-cta-label">SPIELEN!</span>
+              <span id="deploy-cta-sub">HAVEN COAST · 3v3 SOLO SQUAD</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- --------------------------------------------------------------- -->
+        <!-- TAB 2B: KARTEN-DISCOVERY (6 ULTRA-HD MAPS + RANDOM ROTATION)    -->
+        <!-- --------------------------------------------------------------- -->
+        <section id="tab-maps" class="menu-tab-view hidden">
+          <div class="map-discovery-shell">
+            <div class="mds-header">
+              <div>
+                <div class="rail-kicker">EINSATZGEBIETE · TAKTISCHER SEKTOR-POOL</div>
+                <h2 class="mds-title">EINSATZORT WÄHLEN (6 SEKTOREN)</h2>
+              </div>
+              <button id="btn-maps-back" class="btn btn-amber btn-sm" type="button">
+                ZURÜCK ZUR EINSATZBASIS →
+              </button>
+            </div>
+            <div id="map-discovery-grid" class="discovery-grid"></div>
+          </div>
+        </section>
+
+        <!-- --------------------------------------------------------------- -->
+        <!-- TAB 2: WAFFENKAMMER (LIVE 3D INTERACTIVE GUNSMITH WORKBENCH!)   -->
+        <!-- --------------------------------------------------------------- -->
+        <section id="tab-gunsmith" class="menu-tab-view hidden">
+          <div class="gs-top-subbar">
+            <button class="gs3d-cat active" data-gscat="primary">1. PRIMÄRWAFFEN (5)</button>
+            <button class="gs3d-cat" data-gscat="secondary">2. SEKUNDÄRWAFFEN (2)</button>
+            <button class="gs3d-cat" data-gscat="grenades">3. GRANATEN (2 FREIE SLOTS)</button>
+          </div>
+
+          <aside id="gs3d-left" class="gs3d-panel gs3d-left"></aside>
+
+          <div class="gs3d-center-hint">
+            <span>360° 3D-WERKBANK · MAUS ZIEHEN ZUM DREHEN · MAUSRAD ZUM ZOOMEN</span>
+          </div>
+
+          <aside id="gs3d-right" class="gs3d-panel gs3d-right"></aside>
+        </section>
+
+        <!-- --------------------------------------------------------------- -->
+        <!-- TAB 3: KARRIERE (OPERATOR DOSSIER & STATS)                      -->
+        <!-- --------------------------------------------------------------- -->
+        <section id="tab-career" class="menu-tab-view hidden">
+          <div class="career-panel">
+            <div class="rail-kicker">OPERATOR-DIENSTAKTE</div>
+            <h2 id="career-rank-title" class="career-rank">NIGHTWATCH RECRUIT</h2>
+
+            <div class="career-name-row">
+              <label class="field-label" for="player-name-input">RUFZEICHEN (CALLSIGN)</label>
+              <input id="player-name-input" type="text" maxlength="16" placeholder="Operator" />
+            </div>
+
+            <div id="career-stats-grid" class="career-stats-grid"></div>
+
+            <div class="controls-reference">
+              <div class="rail-kicker">AKTIVE STEUERUNG (ANPASSBAR UNTER OPTIONEN → TASTATURBELEGUNG)</div>
+              <div id="career-controls-grid" class="ctrl-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- --------------------------------------------------------------- -->
+        <!-- TAB 4: OPTIONEN (GRAFIK, MAUS, CROSSHAIR & TASTATURBELEGUNG)    -->
+        <!-- --------------------------------------------------------------- -->
+        <section id="tab-options" class="menu-tab-view hidden">
+          <div class="options-panel">
+            <div class="opt-header-row">
+              <div class="rail-kicker">SYSTEM · GRAFIK &amp; STEUERUNG</div>
+              <div class="opt-subtabs" data-opt-scope="menu">
+                <button class="opt-subtab active" data-opt-pane="general">GRAFIK, MAUS &amp; AUDIO</button>
+                <button class="opt-subtab" data-opt-pane="keybinds">TASTATURBELEGUNG</button>
+              </div>
+            </div>
+
+            <div id="m-opt-pane-general" class="options-cols">
+              <div class="opt-block">
+                <h3>Grafikqualität (Live-Umschaltung)</h3>
+                <div class="quality-picker" id="menu-quality-picker">
+                  <button class="q-btn" data-q="ultra">
+                    <b>ULTRA (MAX)</b>
+                    <span>PBR 512px · GTAO · Bloom · SMAA · 2K-Schatten</span>
+                  </button>
+                  <button class="q-btn" data-q="high">
+                    <b>HOCH</b>
+                    <span>PBR 512px · Bloom · Color-Grade · 1K-Schatten</span>
+                  </button>
+                  <button class="q-btn" data-q="medium">
+                    <b>MITTEL</b>
+                    <span>PBR · Direkt-ACES · Maximale FPS</span>
+                  </button>
+                </div>
+                <label class="range-row">
+                  <span>Sichtfeld (FOV) <b id="m-val-fov">78°</b></span>
+                  <input id="m-inp-fov" type="range" min="68" max="100" step="1" value="78" />
+                </label>
+                <label class="range-row">
+                  <span>Master-Lautstärke <b id="m-val-vol">80%</b></span>
+                  <input id="m-inp-vol" type="range" min="0" max="1" step="0.05" value="0.8" />
+                </label>
+              </div>
+
+              <div class="opt-block">
+                <h3>Maus &amp; Hipfire-Fadenkreuz</h3>
+                <label class="range-row">
+                  <span>Maus-Empfindlichkeit <b id="m-val-sens">1.00</b></span>
+                  <input id="m-inp-sens" type="range" min="0.2" max="2.5" step="0.05" value="1.0" />
+                </label>
+                <label class="range-row">
+                  <span>ADS-Empfindlichkeit <b id="m-val-ads-sens">0.65</b></span>
+                  <input id="m-inp-ads-sens" type="range" min="0.2" max="1.2" step="0.05" value="0.65" />
+                </label>
+                <label class="range-row">
+                  <span>Fadenkreuz-Farbe</span>
+                  <select id="m-inp-ch-color">
+                    <option value="#4ade80">Tactical Grün</option>
+                    <option value="#38bdf8">Ice Cyan</option>
+                    <option value="#f59e0b">Amber Orange</option>
+                    <option value="#f8fafc">Weiß</option>
+                    <option value="#f43f5e">Rot</option>
+                  </select>
+                </label>
+                <div class="opt-inline-ranges">
+                  <label class="range-row">
+                    <span>Länge <b id="m-val-ch-size">8</b></span>
+                    <input id="m-inp-ch-size" type="range" min="3" max="18" step="1" value="8" />
+                  </label>
+                  <label class="range-row">
+                    <span>Gap <b id="m-val-ch-gap">4</b></span>
+                    <input id="m-inp-ch-gap" type="range" min="0" max="12" step="1" value="4" />
+                  </label>
+                </div>
+                <div class="opt-checks">
+                  <label class="check-row">
+                    <input id="m-inp-ch-dot" type="checkbox" checked />
+                    <span>Mittelpunkt</span>
+                  </label>
+                  <label class="check-row">
+                    <input id="m-inp-ch-dyn" type="checkbox" checked />
+                    <span>Dynamisch</span>
+                  </label>
+                  <label class="check-row">
+                    <input id="m-inp-hardcore-hud" type="checkbox" />
+                    <span>Hardcore-HUD [H]</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div id="m-opt-pane-keybinds" class="kb-pane hidden">
+              <div class="kb-toolbar">
+                <div class="kb-toggles">
+                  <label class="check-row">
+                    <input id="m-inp-toggle-crouch" type="checkbox" />
+                    <span>Ducken umschalten (Toggle)</span>
+                  </label>
+                  <label class="check-row">
+                    <input id="m-inp-toggle-ads" type="checkbox" />
+                    <span>Zielen (ADS) umschalten</span>
+                  </label>
+                </div>
+                <button id="m-btn-reset-keybinds" class="btn btn-outline btn-sm">
+                  STANDARD ZURÜCKSETZEN
+                </button>
+              </div>
+              <div id="m-kb-status" class="kb-status">
+                Klicke auf eine Taste, um sie neu zu belegen (Tastatur oder Maus 1–5 · Esc = Abbruch).
+              </div>
+              <div id="m-kb-grid" class="kb-categories-grid"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- ONLINE LOBBY SCREEN                                               -->
+      <!-- ================================================================= -->
+      <div id="lobby-screen" class="overlay-screen hidden">
+        <div class="modal-card lobby-card">
+          <div class="modal-head">
+            <div>
+              <div class="card-badge badge-green">PRIVATE LOBBY · 3v3 + BOT-AUFFÜLLUNG</div>
+              <div class="lobby-code-row">
+                <h2>Raum-Code: <span id="lobby-code-display" class="code-badge">------</span></h2>
+                <button id="btn-copy-invite" class="btn btn-cyan btn-sm" type="button">LINK KOPIEREN</button>
+              </div>
+            </div>
+            <button id="btn-lobby-leave" class="btn btn-danger btn-sm">VERLASSEN</button>
+          </div>
+
+          <div class="lobby-teams">
+            <div class="team-col team-atk">
+              <h3>ANGREIFER (MAX. 3)</h3>
+              <ul id="lobby-list-attack" class="player-list"></ul>
+              <button id="btn-switch-attack" class="btn btn-outline btn-sm">
+                ZU ANGREIFERN WECHSELN
+              </button>
+            </div>
+            <div class="team-col team-def">
+              <h3>VERTEIDIGER (MAX. 3)</h3>
+              <ul id="lobby-list-defense" class="player-list"></ul>
+              <button id="btn-switch-defense" class="btn btn-outline btn-sm">
+                ZU VERTEIDIGERN WECHSELN
+              </button>
+            </div>
+          </div>
+
+          <div class="lobby-footer">
+            <div class="lobby-footer-selects">
+              <div>
+                <label class="field-label" for="lobby-map-select">EINSATZKARTE</label>
+                <select id="lobby-map-select">
+                  <option value="haven_coast">HAVEN COAST</option>
+                  <option value="neo_shibuya">NEO SHIBUYA</option>
+                  <option value="alpine_spire">ALPINE SPIRE</option>
+                  <option value="solar_oasis">SOLAR OASIS</option>
+                  <option value="skyline_zenith">SKYLINE ZENITH</option>
+                  <option value="werk_04">WERK 04</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="lobby-diff-select">BOT-AUFFÜLLUNG</label>
+                <select id="lobby-diff-select">
+                  <option value="recruit">Rekrut</option>
+                  <option value="tactician" selected>Taktiker</option>
+                  <option value="elite">Elite</option>
+                </select>
+              </div>
+            </div>
+            <div class="lobby-right-btns">
+              <button id="btn-lobby-close-modal" class="btn btn-cyan" type="button">3D-SQUAD-ANSICHT</button>
+              <button id="btn-lobby-loadout" class="btn btn-outline" type="button">LOADOUT</button>
+              <button id="btn-lobby-ready" class="btn btn-outline" type="button">BEREIT ✓</button>
+              <button id="btn-lobby-start" class="btn btn-amber btn-lg" type="button">
+                MATCH STARTEN
+              </button>
+            </div>
+          </div>
+          <div id="lobby-msg" class="mp-status"></div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- IN-GAME HARDCORE HUD                                              -->
+      <!-- ================================================================= -->
+      <div id="game-hud" class="hidden">
+        <!-- Top-Center Military 360° Bearing Compass Strip -->
+        <div id="hud-compass">
+          <div class="compass-viewport">
+            <div class="compass-caret">▼</div>
+            <div id="compass-tape" class="compass-tape"></div>
+          </div>
+          <div class="compass-readout">
+            <span id="compass-deg">000° N</span>
+            <span class="compass-sep">·</span>
+            <span id="compass-callout">SEKTOR</span>
+          </div>
+        </div>
+
+        <!-- Top-Left: Floor-Aware Radar (Teammates & Bomb ONLY) -->
+        <div id="radar-wrap">
+          <canvas id="radar-canvas" width="168" height="168"></canvas>
+          <div id="callout-label">WERK 04</div>
+        </div>
+
+        <!-- Top-Center: Scoreboard Strip & Round Timer -->
+        <div id="top-bar">
+          <div class="score-box score-atk">
+            <span class="score-tag">ATK</span>
+            <span id="hud-score-atk" class="score-num">0</span>
+          </div>
+          <div class="timer-box">
+            <div id="hud-phase-label">BEREIT</div>
+            <div id="hud-timer">0:02</div>
+            <div id="hud-round-label">5-MIN TDM · 3s SCHUTZ</div>
+          </div>
+          <div class="score-box score-def">
+            <span id="hud-score-def" class="score-num">0</span>
+            <span class="score-tag">DEF</span>
+          </div>
+        </div>
+
+        <!-- Alive indicators -->
+        <div id="alive-strip">
+          <div id="alive-atk" class="alive-dots"></div>
+          <div id="bomb-status-pill" class="hidden">BOMBE GELEGT</div>
+          <div id="alive-def" class="alive-dots"></div>
+        </div>
+
+        <!-- Top-Right: Killfeed -->
+        <div id="killfeed"></div>
+
+        <!-- Center: Customizable Hipfire Crosshair (hidden in ADS) -->
+        <div id="crosshair">
+          <div class="ch-line ch-top"></div>
+          <div class="ch-line ch-bot"></div>
+          <div class="ch-line ch-left"></div>
+          <div class="ch-line ch-right"></div>
+          <div class="ch-dot"></div>
+        </div>
+
+        <!-- Tactical Hitmarker + Cumulative Dealt Damage Readout + 360° Directional Hit Arcs -->
+        <div id="hitmarker" class="hidden">
+          <span class="hm-tick hm-tl"></span>
+          <span class="hm-tick hm-tr"></span>
+          <span class="hm-tick hm-bl"></span>
+          <span class="hm-tick hm-br"></span>
+        </div>
+        <div id="dealt-damage-tally" class="hidden">
+          <div id="ddt-num">-30</div>
+          <div id="ddt-meta">1 TREFFER</div>
+        </div>
+        <div id="damage-arc-layer"></div>
+
+        <!-- Center-Bottom Prompts -->
+        <div id="center-prompts">
+          <div id="spawn-protection-pill" class="hidden">
+            <div id="sp-label">🛡 SPAWNSCHUTZ AKTIV · 3.0s</div>
+            <div class="sp-track"><div id="sp-bar-fill"></div></div>
+          </div>
+          <div id="round-banner" class="hidden"></div>
+          <div id="action-hint" class="hidden"></div>
+          <div id="interact-bar-wrap" class="hidden">
+            <div id="interact-bar-label">BOMBE LEGEN...</div>
+            <div class="interact-track"><div id="interact-bar-fill"></div></div>
+          </div>
+          <div id="combat-recap" class="hidden"></div>
+          <div id="spectate-banner" class="hidden"></div>
+        </div>
+
+        <!-- Shooting Range Last-Hit Telemetry -->
+        <div id="range-telemetry" class="hidden"></div>
+
+        <!-- Bottom-Left: Health + Stance/Lean + Radio Log -->
+        <div id="hud-bottom-left">
+          <div id="radio-log"></div>
+          <div id="radio-menu" class="hidden">
+            <div class="radio-title">FUNKBEFEHLE (BOTS)</div>
+            <div><b>[1]</b> Mir folgen</div>
+            <div><b>[2]</b> Angriff Site A (1. OG)</div>
+            <div><b>[3]</b> Angriff Site B (EG)</div>
+            <div><b>[4]</b> Position halten</div>
+          </div>
+          <div id="incoming-damage-pop" class="hidden"></div>
+          <div class="vitals-panel">
+            <div class="vitals-bars-col">
+              <div class="hp-row">
+                <div class="hp-block">
+                  <span class="vitals-label">HP</span>
+                  <span id="hud-hp">150</span>
+                </div>
+                <div class="armor-block">
+                  <span class="vitals-label armor-lbl">AP</span>
+                  <span id="hud-armor">50</span>
+                </div>
+              </div>
+              <div class="vitals-tracks">
+                <div class="hp-track"><div id="hud-hp-bar"></div></div>
+                <div class="armor-track"><div id="hud-armor-bar"></div></div>
+              </div>
+            </div>
+            <div class="stance-badges">
+              <span id="badge-stance">STEHEND</span>
+              <span id="badge-lean" class="hidden">LEHNEN</span>
+              <span id="badge-bomb" class="hidden">BOMBE</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Right: Weapon, Attachments, Ammo & Grenades -->
+        <div id="hud-bottom-right">
+          <div class="slots-bar" id="hud-slots-bar"></div>
+          <div class="ammo-panel">
+            <div class="weapon-meta">
+              <div id="hud-weapon-name">K-47 VANGUARD</div>
+              <div id="hud-weapon-mods">ROTPUNKT · WINKELGRIFF</div>
+            </div>
+            <div class="ammo-nums">
+              <span id="hud-ammo-mag">28</span>
+              <span class="ammo-sep">/</span>
+              <span id="hud-ammo-res">112</span>
+            </div>
+          </div>
+          <div id="reload-bar-wrap" class="hidden">
+            <div id="reload-bar-fill"></div>
+          </div>
+        </div>
+
+        <!-- Pointer Lock Click-to-Resume Prompt with Direct Action Buttons -->
+        <div id="pointer-lock-prompt" class="hidden">
+          <div class="pl-card">
+            <div class="pl-title">SPIEL PAUSIERT · KLICKEN ZUM ZIELEN</div>
+            <div id="pl-sub-hints" class="pl-sub">
+              <b>B</b> Gunsmith · <b>Y</b> Bot-Funk · <b>Tab</b> Scoreboard · <b>Esc</b> Optionen
+            </div>
+            <div class="pl-actions">
+              <button id="btn-pl-resume" class="btn btn-amber btn-sm">WEITERSPIELEN</button>
+              <button id="btn-pl-fullscreen" class="btn btn-cyan btn-sm">VOLLBILD</button>
+              <button id="btn-pl-gunsmith" class="btn btn-outline btn-sm">GUNSMITH (B)</button>
+              <button id="btn-pl-settings" class="btn btn-outline btn-sm">OPTIONEN</button>
+              <button id="btn-pl-quit" class="btn btn-danger btn-sm">HAUPTMENÜ</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- IN-MATCH FAST FREEZE-TIME GUNSMITH MODAL (B)                      -->
+      <!-- ================================================================= -->
+      <div id="loadout-modal" class="overlay-screen hidden">
+        <div class="modal-card gunsmith-card">
+          <div class="modal-head">
+            <div>
+              <div class="card-badge">SCHNELL-GUNSMITH · FREIE WAFFEN- &amp; AUFSATZWAHL</div>
+              <h2>LOADOUT &amp; 4 AUFSATZ-SLOTS</h2>
+            </div>
+            <button id="btn-close-loadout" class="btn btn-amber btn-sm">ÜBERNEHMEN &amp; WEITER</button>
+          </div>
+
+          <div class="gunsmith-tabs">
+            <button class="gs-tab active" data-tab="primary">1. PRIMÄRWAFFE</button>
+            <button class="gs-tab" data-tab="secondary">2. SEKUNDÄRWAFFE</button>
+            <button class="gs-tab" data-tab="grenades">3. GRANATEN (2 SLOTS)</button>
+          </div>
+
+          <div id="gunsmith-body" class="gunsmith-body"></div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- IN-MATCH PAUSE & SETTINGS MODAL (ESC)                             -->
+      <!-- ================================================================= -->
+      <div id="settings-modal" class="overlay-screen hidden">
+        <div class="modal-card settings-card">
+          <div class="modal-head">
+            <div>
+              <h2>PAUSE &amp; EINSTELLUNGEN</h2>
+              <div class="opt-subtabs" data-opt-scope="pause" style="margin-top:8px">
+                <button class="opt-subtab active" data-opt-pane="general">GRAFIK, MAUS &amp; AUDIO</button>
+                <button class="opt-subtab" data-opt-pane="keybinds">TASTATURBELEGUNG</button>
+              </div>
+            </div>
+            <button id="btn-close-settings" class="btn btn-amber btn-sm">WEITERSPIELEN</button>
+          </div>
+
+          <div id="p-opt-pane-general" class="settings-grid">
+            <div class="setting-group">
+              <h3>Grafik, Maus &amp; Audio</h3>
+              <label class="range-row">
+                <span>Grafikqualität</span>
+                <select id="inp-quality">
+                  <option value="ultra">ULTRA (Max · GTAO + Bloom + SMAA)</option>
+                  <option value="high">HOCH (Bloom + Color-Grade)</option>
+                  <option value="medium">MITTEL (Max. FPS)</option>
+                </select>
+              </label>
+              <label class="range-row">
+                <span>Sichtfeld (FOV) <b id="val-fov">78°</b></span>
+                <input id="inp-fov" type="range" min="68" max="100" step="1" value="78" />
+              </label>
+              <label class="range-row">
+                <span>Maus-Empfindlichkeit <b id="val-sens">1.00</b></span>
+                <input id="inp-sens" type="range" min="0.2" max="2.5" step="0.05" value="1.0" />
+              </label>
+              <label class="range-row">
+                <span>ADS-Empfindlichkeit <b id="val-ads-sens">0.65</b></span>
+                <input id="inp-ads-sens" type="range" min="0.2" max="1.2" step="0.05" value="0.65" />
+              </label>
+              <label class="range-row">
+                <span>Master-Lautstärke <b id="val-vol">80%</b></span>
+                <input id="inp-vol" type="range" min="0" max="1" step="0.05" value="0.8" />
+              </label>
+            </div>
+
+            <div class="setting-group">
+              <h3>Hipfire-Fadenkreuz (im ADS: echtes 3D-Visier)</h3>
+              <label class="range-row">
+                <span>Farbe</span>
+                <select id="inp-ch-color">
+                  <option value="#4ade80">Tactical Grün</option>
+                  <option value="#38bdf8">Ice Cyan</option>
+                  <option value="#f59e0b">Amber Orange</option>
+                  <option value="#f8fafc">Weiß</option>
+                  <option value="#f43f5e">Rot</option>
+                </select>
+              </label>
+              <label class="range-row">
+                <span>Länge <b id="val-ch-size">8</b></span>
+                <input id="inp-ch-size" type="range" min="3" max="18" step="1" value="8" />
+              </label>
+              <label class="range-row">
+                <span>Abstand (Gap) <b id="val-ch-gap">4</b></span>
+                <input id="inp-ch-gap" type="range" min="0" max="12" step="1" value="4" />
+              </label>
+              <label class="check-row">
+                <input id="inp-ch-dot" type="checkbox" checked />
+                <span>Mittelpunkt anzeigen</span>
+              </label>
+              <label class="check-row">
+                <input id="inp-ch-dyn" type="checkbox" checked />
+                <span>Dynamisch bei Bewegung / Rückstoß</span>
+              </label>
+              <label class="check-row">
+                <input id="inp-hardcore-hud" type="checkbox" />
+                <span>Hardcore-HUD (Minimal · [H])</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="p-opt-pane-keybinds" class="kb-pane hidden">
+            <div class="kb-toolbar">
+              <div class="kb-toggles">
+                <label class="check-row">
+                  <input id="inp-toggle-crouch" type="checkbox" />
+                  <span>Ducken umschalten (Toggle)</span>
+                </label>
+                <label class="check-row">
+                  <input id="inp-toggle-ads" type="checkbox" />
+                  <span>Zielen (ADS) umschalten</span>
+                </label>
+              </div>
+              <button id="btn-reset-keybinds" class="btn btn-outline btn-sm">
+                STANDARD ZURÜCKSETZEN
+              </button>
+            </div>
+            <div id="p-kb-status" class="kb-status">
+              Klicke auf eine Taste, um sie neu zu belegen (Tastatur oder Maus 1–5 · Esc = Abbruch).
+            </div>
+            <div id="p-kb-grid" class="kb-categories-grid"></div>
+          </div>
+
+          <div class="settings-footer">
+            <button id="btn-open-loadout-from-pause" class="btn btn-outline">GUNSMITH (B)</button>
+            <button id="btn-quit-match" class="btn btn-danger">ZURÜCK INS HAUPTMENÜ</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- TAB SCOREBOARD OVERLAY                                            -->
+      <!-- ================================================================= -->
+      <div id="scoreboard-overlay" class="hidden">
+        <div class="sb-card">
+          <div class="sb-head">
+            <span id="sb-map-title">WERK 04 — 3v3 BOMB/DEFUSE</span>
+            <span id="sb-score-summary">0 : 0</span>
+          </div>
+          <div class="sb-tables">
+            <div>
+              <h4 class="sb-atk-title">ANGREIFER</h4>
+              <table class="sb-table">
+                <thead>
+                  <tr><th>Spieler</th><th>Waffe</th><th>K</th><th>D</th><th>HS</th><th>DMG</th></tr>
+                </thead>
+                <tbody id="sb-body-atk"></tbody>
+              </table>
+            </div>
+            <div>
+              <h4 class="sb-def-title">VERTEIDIGER</h4>
+              <table class="sb-table">
+                <thead>
+                  <tr><th>Spieler</th><th>Waffe</th><th>K</th><th>D</th><th>HS</th><th>DMG</th></tr>
+                </thead>
+                <tbody id="sb-body-def"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- MATCH END MODAL                                                   -->
+      <!-- ================================================================= -->
+      <div id="match-end-modal" class="overlay-screen hidden">
+        <div class="modal-card match-end-card">
+          <div id="match-end-badge" class="card-badge">MATCH BEENDET</div>
+          <h2 id="match-end-title">SIEG</h2>
+          <p id="match-end-sub" class="card-desc"></p>
+          <div id="match-end-stats" class="match-end-stats"></div>
+          <div class="match-end-btns">
+            <button id="btn-rematch" class="btn btn-amber btn-lg">NEUES MATCH</button>
+            <button id="btn-back-menu" class="btn btn-outline btn-lg">HAUPTMENÜ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>
