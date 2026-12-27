@@ -206,14 +206,13 @@ const TacticalGradeShader = {
       vec3 blur = (n + s + e + w) * 0.25;
       col = clamp(col + (col - blur) * 0.3, 0.0, 10.0);
 
-      // Valorant Filmic S-Curve Contrast + Cool-Shadow / Warm-Highlight Split-Toning (0% Film Grain!)
+      // Valorant Filmic S-Curve Contrast + Cool-Shadow / Warm-Highlight Split-Toning (0% Film Grain, preserves dark detail!)
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(luma), col, 1.2);
-      // Punchy S-curve deepening dark architectural shadows while keeping sunlit highlights crisp
-      col = clamp((col - 0.45) * 1.16 + 0.46, 0.0, 10.0);
-      vec3 shadowTint = vec3(0.95, 0.98, 1.06);
+      col = mix(vec3(luma), col, 1.18);
+      col = clamp((col - 0.46) * 1.1 + 0.48, 0.0, 10.0);
+      vec3 shadowTint = vec3(0.96, 0.99, 1.06);
       vec3 highTint = vec3(1.04, 1.01, 0.96);
-      col *= mix(shadowTint, highTint, smoothstep(0.18, 0.78, luma));
+      col *= mix(shadowTint, highTint, smoothstep(0.16, 0.78, luma));
 
       // Ultra-clean gentle optical edge framing
       float vig = smoothstep(0.96, 0.32, dist * (1.0 + uVignette));
@@ -1210,7 +1209,7 @@ export class DeadshiftRenderer {
     const hemi = new THREE.HemisphereLight(
       new THREE.Color(theme.hemiSky),
       new THREE.Color(theme.shadowColor ?? theme.hemiGround),
-      theme.hemiIntensity * 0.48
+      theme.hemiIntensity * 0.56
     );
     this.mapGroup.add(hemi);
 

@@ -587,10 +587,10 @@ export function createWerk04Map(): MapDefinition {
       { kind: 'barrel_stack', pos: { x: 22.2, y: 0, z: -19.5 }, color: '#1d4ed8', secondaryColor: '#c85a32' },
       { kind: 'ac_unit', pos: { x: -9.5, y: 0, z: 13.7 }, rotY: 0 },
       { kind: 'ac_unit', pos: { x: 14.7, y: 0, z: 1.5 }, rotY: Math.PI / 2 },
-      // Crisp Valorant Industrial Wayfinding Wall Murals
-      { kind: 'wall_sign', pos: { x: -9.5, y: 2.8, z: 13.3 }, label: '◄ SEKTOR A (1. OG)', color: '#f97316' },
-      { kind: 'wall_sign', pos: { x: 6.8, y: 2.8, z: 13.3 }, label: 'SEKTOR B ►', color: '#38bdf8' },
-      { kind: 'wall_sign', pos: { x: -2.0, y: 2.8, z: -17.5 }, rotY: Math.PI, label: 'WERK 04 // NORD', color: '#fbbf24' },
+      // Crisp Valorant Industrial Wayfinding Wall Murals (clean chest-level placement!)
+      { kind: 'wall_sign', pos: { x: -9.5, y: 1.08, z: 13.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: '◄ SEKTOR A', color: '#f97316' },
+      { kind: 'wall_sign', pos: { x: 6.8, y: 1.08, z: 13.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: 'SEKTOR B ►', color: '#38bdf8' },
+      { kind: 'wall_sign', pos: { x: -2.0, y: 1.08, z: -17.5 }, size: { x: 2.8, y: 0.76, z: 0.1 }, rotY: Math.PI, label: 'WERK 04 // NORD', color: '#fbbf24' },
       { kind: 'banner_flag', pos: { x: -16.8, y: 7.4, z: 12.5 }, color: '#f97316', secondaryColor: '#1e293b' },
       { kind: 'banner_flag', pos: { x: 11.2, y: 7.4, z: 12.5 }, color: '#38bdf8', secondaryColor: '#1e293b' },
     ],

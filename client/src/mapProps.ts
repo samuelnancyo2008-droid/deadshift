@@ -51,12 +51,12 @@ function makeCrispSignTexture(
     ctx.fillStyle = accentColor;
     ctx.fillRect(20, 20, 14, c.height - 40);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 54px "Inter", "Segoe UI", sans-serif';
-    ctx.fillText(text, c.width / 2 + 6, subtitle ? 64 : 82);
+    ctx.font = '900 50px "Inter", "Segoe UI", sans-serif';
+    ctx.fillText(text, c.width / 2 + 10, subtitle ? 64 : 82, c.width - 84);
     if (subtitle) {
       ctx.fillStyle = accentColor;
       ctx.font = '800 24px monospace';
-      ctx.fillText(subtitle, c.width / 2 + 6, 118);
+      ctx.fillText(subtitle, c.width / 2 + 10, 118, c.width - 84);
     }
   }
 
@@ -1094,27 +1094,32 @@ export function buildEpicHorizonVista(
     snowGround.position.y = -1.4;
     g.add(snowGround);
 
-    // Sculpted 2-ring jagged Alpine mountain peaks (dark glacial granite base + bright snow summit caps!)
+    // Sculpted 2-ring wide Alpine glacier massifs (broad granite ridges + jagged snow shoulders, never narrow cones!)
     const graniteMat = new THREE.MeshStandardMaterial({ color: 0x3b4d63, roughness: 0.86, flatShading: true });
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xeaf4fc, roughness: 0.72, flatShading: true });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xe6f1fa, roughness: 0.72, flatShading: true });
 
     for (let ring = 0; ring < 2; ring++) {
-      const cnt = ring === 0 ? 16 : 20;
+      const cnt = ring === 0 ? 14 : 18;
       for (let i = 0; i < cnt; i++) {
-        const a = (i / cnt) * Math.PI * 2 + ring * 0.2;
-        const dist = ring === 0 ? 54 + (i % 3) * 14 : 96 + (i % 3) * 18;
-        const h = (ring === 0 ? 28 : 48) + ((i * 5) % 4) * 11;
-        const rad = 18 + (i % 3) * 6;
+        const a = (i / cnt) * Math.PI * 2 + ring * 0.22;
+        const dist = ring === 0 ? 64 + (i % 3) * 14 : 108 + (i % 3) * 18;
+        const h = (ring === 0 ? 22 : 36) + ((i * 5) % 4) * 7;
+        const rad = (ring === 0 ? 26 : 36) + (i % 3) * 7;
         const mx = Math.cos(a) * dist;
         const mz = Math.sin(a) * dist;
 
-        const base = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 7), graniteMat);
-        base.position.set(mx, h * 0.36 - 2, mz);
-        base.rotation.y = i * 0.7;
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.56, h * 0.54, 7), snowMat);
-        cap.position.set(mx, h * 0.62 - 1.2, mz);
-        cap.rotation.y = i * 0.7;
-        g.add(base, cap);
+        const base = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 8), graniteMat);
+        base.scale.set(1.25, 1.0, 0.88);
+        base.position.set(mx, h * 0.34 - 2.5, mz);
+        base.rotation.y = a + 0.5;
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.62, h * 0.48, 8), snowMat);
+        cap.scale.set(1.22, 1.0, 0.86);
+        cap.position.set(mx, h * 0.58 - 1.5, mz);
+        cap.rotation.y = a + 0.5;
+        // Secondary rocky shoulder spur for natural alpine silhouette
+        const spur = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.58, h * 0.68, 7), graniteMat);
+        spur.position.set(mx + Math.cos(a + 1.2) * rad * 0.42, h * 0.26 - 2, mz + Math.sin(a + 1.2) * rad * 0.42);
+        g.add(base, cap, spur);
       }
     }
 

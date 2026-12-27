@@ -390,10 +390,10 @@ export function createHavenCoastMap(): MapDefinition {
     { kind: 'banner_flag', pos: { x: -12.0, y: 4.5, z: 13.2 }, endPos: { x: 12.0, y: 4.5, z: 13.2 }, color: COBALT, secondaryColor: TERRACOTTA },
     { kind: 'banner_flag', pos: { x: -6.8, y: 6.8, z: 1.0 }, color: TERRACOTTA, secondaryColor: '#fef3c7' },
     { kind: 'banner_flag', pos: { x: 15.1, y: 6.4, z: -1.2 }, rotY: Math.PI / 2, color: COBALT, secondaryColor: '#fef3c7' },
-    // Crisp Valorant Painted Wall Wayfinding Signage
-    { kind: 'wall_sign', pos: { x: -8.5, y: 2.35, z: 13.6 }, label: '◄ A BASTION', color: '#f97316' },
-    { kind: 'wall_sign', pos: { x: 8.5, y: 2.35, z: 13.6 }, label: 'B SÄULENHOF ►', color: '#38bdf8' },
-    { kind: 'wall_sign', pos: { x: -1.2, y: 2.4, z: -15.7 }, rotY: Math.PI, label: '◄ B HAFEN | A ►', color: '#fbbf24' },
+    // Crisp Valorant Painted Wall Wayfinding Signage (cleanly mounted at chest level below shuttered windows!)
+    { kind: 'wall_sign', pos: { x: -8.5, y: 1.08, z: 13.6 }, size: { x: 2.5, y: 0.76, z: 0.1 }, label: '◄ A BASTION', color: '#f97316' },
+    { kind: 'wall_sign', pos: { x: 8.5, y: 1.08, z: 13.6 }, size: { x: 2.5, y: 0.76, z: 0.1 }, label: 'B HAFEN ►', color: '#38bdf8' },
+    { kind: 'wall_sign', pos: { x: -1.2, y: 1.08, z: -15.7 }, size: { x: 2.6, y: 0.76, z: 0.1 }, rotY: Math.PI, label: '◄ B | A ►', color: '#fbbf24' },
     { kind: 'barrel_stack', pos: { x: 22.2, y: 0, z: 14.5 }, color: TERRACOTTA, secondaryColor: COBALT },
   ];
 
@@ -525,9 +525,9 @@ export function createNeoShibuyaMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const TITANIUM = '#4d5b70';
-  const SLATE_FLOOR = '#2b3444';
-  const PLAZA_LIGHT = '#3d4a5e';
+  const TITANIUM = '#6b7c96';
+  const SLATE_FLOOR = '#394559';
+  const PLAZA_LIGHT = '#4b5b73';
   const TORII_RED = '#e11d48';
   const CYBER_CYAN = '#06b6d4';
   const NEON_PINK = '#ec4899';
@@ -723,9 +723,9 @@ export function createNeoShibuyaMap(): MapDefinition {
     { kind: 'vent_duct', pos: { x: 0.5, y: 3.25, z: -2.3 }, size: { x: 14.5, y: 0.42, z: 0.68 } },
     // Iconic Torii Entrance Archway & Wayfinding Murals
     { kind: 'archway', pos: { x: 0, y: 0, z: 13.8 }, scale: 1.15, color: TORII_RED },
-    { kind: 'wall_sign', pos: { x: -8.6, y: 2.35, z: 14.3 }, label: '◄ A SHINKANSEN', color: '#ec4899' },
-    { kind: 'wall_sign', pos: { x: 8.6, y: 2.35, z: 14.3 }, label: 'B SAKURA ►', color: '#06b6d4' },
-    { kind: 'wall_sign', pos: { x: -0.5, y: 2.35, z: -16.9 }, rotY: Math.PI, label: '◄ B | MID | A ►', color: '#22d3ee' },
+    { kind: 'wall_sign', pos: { x: -8.6, y: 1.08, z: 14.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: '◄ A DECK', color: '#ec4899' },
+    { kind: 'wall_sign', pos: { x: 8.6, y: 1.08, z: 14.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: 'B SAKURA ►', color: '#06b6d4' },
+    { kind: 'wall_sign', pos: { x: -0.5, y: 1.08, z: -16.9 }, size: { x: 2.6, y: 0.76, z: 0.1 }, rotY: Math.PI, label: '◄ B | A ►', color: '#22d3ee' },
     { kind: 'holo_beacon', pos: { x: -13.2, y: 4.0, z: -3.0 }, color: '#ec4899', label: 'A' },
     { kind: 'holo_beacon', pos: { x: 13.2, y: 0, z: -10.8 }, color: '#06b6d4', label: 'B' },
   ];
@@ -1032,9 +1032,9 @@ export function createAlpineSpireMap(): MapDefinition {
     { kind: 'barrel_stack', pos: { x: -10.8, y: 0, z: 18.2 }, color: ARCTIC_ORANGE, secondaryColor: COBALT_TECH },
     { kind: 'barrel_stack', pos: { x: 11.2, y: 0, z: 18.2 }, color: COBALT_TECH, secondaryColor: ARCTIC_ORANGE },
     { kind: 'ac_unit', pos: { x: 8.5, y: 2.8, z: -1.0 }, rotY: Math.PI / 2 },
-    // High-Contrast Arctic Sector Wayfinding Signs
-    { kind: 'wall_sign', pos: { x: -9.2, y: 2.45, z: 13.8 }, label: '◄ A RADAR-HANGAR', color: '#f97316' },
-    { kind: 'wall_sign', pos: { x: 9.2, y: 2.45, z: 13.8 }, label: 'B CRYO-DOCK ►', color: '#38bdf8' },
+    // High-Contrast Arctic Sector Wayfinding Signs (mounted cleanly below armored viewports!)
+    { kind: 'wall_sign', pos: { x: -9.2, y: 1.08, z: 13.8 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: '◄ A RADAR', color: '#f97316' },
+    { kind: 'wall_sign', pos: { x: 9.2, y: 1.08, z: 13.8 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: 'B CRYO ►', color: '#38bdf8' },
     { kind: 'banner_flag', pos: { x: -5.0, y: 4.8, z: 13.3 }, endPos: { x: 5.0, y: 4.8, z: 13.3 }, color: ARCTIC_ORANGE, secondaryColor: '#38bdf8' },
     { kind: 'holo_beacon', pos: { x: -13.0, y: 4.2, z: -5.5 }, color: '#f97316', label: 'A' },
     { kind: 'holo_beacon', pos: { x: 12.2, y: 0, z: -9.8 }, color: '#38bdf8', label: 'B' },
@@ -1333,10 +1333,10 @@ export function createSolarOasisMap(): MapDefinition {
     { kind: 'string_lights', pos: { x: -5.2, y: 4.5, z: -11.5 }, endPos: { x: 6.5, y: 5.1, z: -9.5 }, color: '#fde047', secondaryColor: '#5eead4' },
     { kind: 'banner_flag', pos: { x: -12.0, y: 4.6, z: 13.3 }, endPos: { x: 12.0, y: 4.6, z: 13.3 }, color: EMERALD_TEAL, secondaryColor: ROYAL_GOLD },
     { kind: 'banner_flag', pos: { x: 6.6, y: 6.6, z: -5.8 }, rotY: Math.PI / 2, color: LAPIS_BLUE, secondaryColor: '#fde047' },
-    // Bold Valorant Oasis Wayfinding Signs
-    { kind: 'wall_sign', pos: { x: -8.5, y: 2.35, z: 13.8 }, label: '◄ B SMARAGD-POOL', color: '#14b8a6' },
-    { kind: 'wall_sign', pos: { x: 8.5, y: 2.35, z: 13.8 }, label: 'A SONNENTEMPEL ►', color: '#f59e0b' },
-    { kind: 'wall_sign', pos: { x: 1.0, y: 2.35, z: -16.6 }, rotY: Math.PI, label: '◄ A TEMPEL | B ►', color: '#fbbf24' },
+    // Bold Valorant Oasis Wayfinding Signs (cleanly below Moorish shuttered windows!)
+    { kind: 'wall_sign', pos: { x: -8.5, y: 1.08, z: 13.8 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: '◄ B OASIS', color: '#14b8a6' },
+    { kind: 'wall_sign', pos: { x: 8.5, y: 1.08, z: 13.8 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: 'A TEMPEL ►', color: '#f59e0b' },
+    { kind: 'wall_sign', pos: { x: 1.0, y: 1.08, z: -16.6 }, size: { x: 2.6, y: 0.76, z: 0.1 }, rotY: Math.PI, label: '◄ A | B ►', color: '#fbbf24' },
     { kind: 'holo_beacon', pos: { x: 13.2, y: 4.0, z: -3.2 }, color: '#f59e0b', label: 'A' },
     { kind: 'holo_beacon', pos: { x: -12.2, y: 0, z: -12.2 }, color: '#14b8a6', label: 'B' },
   ];
@@ -1639,9 +1639,9 @@ export function createSkylineZenithMap(): MapDefinition {
     { kind: 'water_pool', pos: { x: 12.0, y: 0.04, z: -21.8 }, size: { x: 6.5, y: 0.06, z: 2.2 }, color: '#38bdf8', secondaryColor: '#0369a1' },
     // Grand Penthouse Gold Archway & Executive Wayfinding Signage
     { kind: 'archway', pos: { x: 0, y: 0, z: 13.8 }, scale: 1.15, color: CHAMPAGNE_GOLD },
-    { kind: 'wall_sign', pos: { x: -8.2, y: 2.4, z: 14.3 }, label: '◄ B ZEN-GARTEN', color: '#22c55e' },
-    { kind: 'wall_sign', pos: { x: 8.2, y: 2.4, z: 14.3 }, label: 'A HELIPAD (1. OG) ►', color: '#eab308' },
-    { kind: 'wall_sign', pos: { x: 0.5, y: 1.65, z: -18.6 }, rotY: Math.PI, label: 'ZENITH PENTHOUSE // 420M', color: '#eab308' },
+    { kind: 'wall_sign', pos: { x: -8.2, y: 1.08, z: 14.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: '◄ B ZEN', color: '#22c55e' },
+    { kind: 'wall_sign', pos: { x: 8.2, y: 1.08, z: 14.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: 'A HELIPAD ►', color: '#eab308' },
+    { kind: 'wall_sign', pos: { x: 0.5, y: 1.08, z: -18.6 }, size: { x: 2.8, y: 0.76, z: 0.1 }, rotY: Math.PI, label: 'ZENITH // 420M', color: '#eab308' },
     { kind: 'holo_beacon', pos: { x: 14.2, y: 4.4, z: -5.5 }, color: '#eab308', label: 'A' },
     { kind: 'holo_beacon', pos: { x: -12.8, y: 0, z: -12.2 }, color: '#22c55e', label: 'B' },
   ];
