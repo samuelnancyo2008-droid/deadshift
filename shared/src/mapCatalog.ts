@@ -121,7 +121,8 @@ function box(
   material: SurfaceMaterial,
   color: string,
   tag?: MapBox['tag'],
-  penetrationMultiplier?: number
+  penetrationMultiplier?: number,
+  isRadianite?: boolean
 ): MapBox {
   return {
     id,
@@ -131,6 +132,7 @@ function box(
     color,
     tag,
     penetrationMultiplier,
+    isRadianite,
   };
 }
 
@@ -175,33 +177,40 @@ export function createHavenCoastMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const LIMESTONE = '#efe7d8';
-  const LIMESTONE_WARM = '#e5d9c5';
-  const TRAVERTINE = '#ddd2be';
-  const TERRACOTTA = '#d96b43';
-  const COBALT = '#2563eb';
-  const OLIVE_WOOD = '#b08252';
-  const BOARDWALK = '#c79b6b';
+  const LIMESTONE = '#d8c3a3';
+  const LIMESTONE_WARM = '#c7af8c';
+  const TRAVERTINE = '#bfa989';
+  const TERRACOTTA = '#c2522d';
+  const COBALT = '#1d4ed8';
+  const OLIVE_WOOD = '#8f6239';
+  const BOARDWALK = '#9e7248';
 
   const theme: MapTheme = {
-    skyZenith: '#0b6bcb',
+    skyZenith: '#0369a1',
     skyHorizon: '#7dd3fc',
     skyGround: '#bae6fd',
-    sunColor: '#fff5dc',
-    sunDir: { x: 0.52, y: 0.76, z: 0.38 },
-    sunIntensity: 3.05,
-    hemiSky: '#93c5fd',
-    hemiGround: '#d6c2a5',
-    hemiIntensity: 1.48,
-    bounceColor: '#fde68a',
-    bounceIntensity: 0.72,
-    fogColor: '#9ddafb',
-    fogDensity: 0.0022,
+    sunColor: '#ffecc7',
+    sunDir: { x: 0.56, y: 0.68, z: 0.48 },
+    sunIntensity: 3.15,
+    hemiSky: '#7dd3fc',
+    hemiGround: '#3d4c63',
+    hemiIntensity: 1.38,
+    bounceColor: '#fbbf24',
+    bounceIntensity: 0.65,
+    fogColor: '#8ad0f7',
+    fogDensity: 0.0021,
     cloudColor: '#ffffff',
     cloudCoverage: 0.46,
     vista: 'coast',
     accentPrimary: TERRACOTTA,
     accentSecondary: COBALT,
+    archStyle: 'mediterranean',
+    plinthColor: '#2d3b4e',
+    trimColor: '#a65c3b',
+    soffitColor: '#374151',
+    shadowColor: '#25395c',
+    wallSurface: 'ashlar_stone',
+    floorSurface: 'cobble_plaza',
   };
 
   // Ground floors: South Harbor Boardwalk, Central Travertine Plaza, East Vault Stone
@@ -304,13 +313,13 @@ export function createHavenCoastMap(): MapDefinition {
   // Site A Cover (1. OG, Y = 4.2..): Limestone Columns, Olive-Wood Crates & Cobalt Shutters
   boxes.push(box('hc_a_pil1', -13.5, 4.2, -2.5, -12.2, 7.4, -1.2, 'concrete', LIMESTONE_WARM, 'pillar'));
   boxes.push(box('hc_a_roof', -16.0, 7.4, -4.5, -10.0, 7.8, 1.5, 'concrete', TERRACOTTA, 'trim'));
-  boxes.push(box('hc_a_crate1', -16.2, 4.2, 1.4, -14.4, 5.75, 3.1, 'wood', OLIVE_WOOD, 'crate', 0.62));
+  boxes.push(box('hc_a_crate1', -16.2, 4.2, 1.4, -14.4, 5.75, 3.1, 'wood', OLIVE_WOOD, 'crate', 0.62, true));
   boxes.push(box('hc_a_crate2', -10.8, 4.2, -5.8, -9.1, 5.7, -4.1, 'wood', OLIVE_WOOD, 'crate', 0.62));
   boxes.push(box('hc_a_shutter', -14.8, 4.2, -5.6, -12.2, 6.4, -5.35, 'wood', COBALT, 'drywall', 0.68));
 
-  // Site B Cover (EG, Y = 0..): Sunken Harbor Vault Pillars & Olive Crates
+  // Site B Cover (EG, Y = 0..): Sunken Harbor Vault Pillars & Radianite + Olive Crates
   boxes.push(box('hc_b_pil1', 9.2, 0, -10.8, 10.5, 3.8, -9.5, 'concrete', LIMESTONE_WARM, 'pillar'));
-  boxes.push(box('hc_b_crate1', 7.4, 0, -6.8, 9.2, 1.6, -5.0, 'wood', OLIVE_WOOD, 'crate', 0.62));
+  boxes.push(box('hc_b_crate1', 7.4, 0, -6.8, 9.2, 1.6, -5.0, 'wood', OLIVE_WOOD, 'crate', 0.62, true));
   boxes.push(box('hc_b_crate2', 12.0, 0, -13.6, 13.8, 1.65, -11.8, 'wood', OLIVE_WOOD, 'crate', 0.62));
   boxes.push(box('hc_b_panel', 11.2, 0, -6.6, 13.8, 2.2, -6.35, 'metal', COBALT, 'metal_plate', 0.5));
 
@@ -354,15 +363,38 @@ export function createHavenCoastMap(): MapDefinition {
   ];
 
   const props: MapProp[] = [
-    { kind: 'palm_tree', pos: { x: -22.2, y: 0, z: 19.5 }, scale: 1.15 },
-    { kind: 'palm_tree', pos: { x: 22.0, y: 0, z: 18.8 }, scale: 1.2 },
-    { kind: 'palm_tree', pos: { x: 21.8, y: 0, z: -19.5 }, scale: 1.1 },
-    { kind: 'palm_tree', pos: { x: -22.0, y: 0, z: -20.5 }, scale: 1.05 },
-    { kind: 'water_pool', pos: { x: 0, y: 0.96, z: 7.0 }, size: { x: 3.5, y: 0.08, z: 3.1 }, color: '#06b6d4' },
+    // Lush Mediterranean Palms & Column Cypresses framing the fortress corners
+    { kind: 'palm_tree', pos: { x: -22.2, y: 0, z: 19.5 }, scale: 1.18 },
+    { kind: 'palm_tree', pos: { x: 22.0, y: 0, z: 18.8 }, scale: 1.24 },
+    { kind: 'palm_tree', pos: { x: 21.8, y: 0, z: -19.5 }, scale: 1.12 },
+    { kind: 'palm_tree', pos: { x: -22.0, y: 0, z: -20.5 }, scale: 1.08 },
+    { kind: 'cypress_tree', pos: { x: -13.2, y: 0, z: 14.5 }, scale: 1.1 },
+    { kind: 'cypress_tree', pos: { x: 13.2, y: 0, z: 14.5 }, scale: 1.15 },
+    { kind: 'cypress_tree', pos: { x: -12.5, y: 0, z: -22.2 }, scale: 1.2 },
+    { kind: 'cypress_tree', pos: { x: 12.5, y: 0, z: -22.2 }, scale: 1.18 },
+    // Shimmering Animated GLSL Turquoise Fountain Pool
+    { kind: 'water_pool', pos: { x: 0, y: 0.96, z: 7.0 }, size: { x: 3.6, y: 0.08, z: 3.2 }, color: '#22d3ee', secondaryColor: '#0284c7' },
+    // Rotating Hologram Site Beacons
     { kind: 'holo_beacon', pos: { x: -12.8, y: 4.2, z: -1.2 }, color: '#f97316', label: 'A' },
     { kind: 'holo_beacon', pos: { x: 10.6, y: 0, z: -9.5 }, color: '#38bdf8', label: 'B' },
+    // Monumental Entrance Archway & Striped Mediterranean Awnings + Bazaar Spice Stall
     { kind: 'archway', pos: { x: 0, y: 0, z: 13.1 }, scale: 1.15, color: TERRACOTTA },
-    { kind: 'awning', pos: { x: 5.6, y: 3.1, z: -8.0 }, rotY: Math.PI / 2, color: COBALT, secondaryColor: '#ffffff' },
+    { kind: 'awning', pos: { x: 5.6, y: 3.15, z: -8.0 }, rotY: Math.PI / 2, color: COBALT, secondaryColor: '#f8fafc' },
+    { kind: 'awning', pos: { x: -8.5, y: 3.1, z: 12.6 }, rotY: Math.PI, color: TERRACOTTA, secondaryColor: '#fef3c7' },
+    { kind: 'awning', pos: { x: 8.5, y: 3.1, z: 12.6 }, rotY: Math.PI, color: COBALT, secondaryColor: '#fef3c7' },
+    { kind: 'market_stall', pos: { x: -11.5, y: 0, z: 22.4 }, rotY: Math.PI, color: TERRACOTTA, secondaryColor: '#fef3c7' },
+    { kind: 'market_stall', pos: { x: 12.0, y: 0, z: 22.4 }, rotY: Math.PI, color: COBALT, secondaryColor: '#f8fafc' },
+    // Overhead Warm Festival String Lights & Pennant Banners across Mid & Harbor Plaza!
+    { kind: 'string_lights', pos: { x: -6.5, y: 5.2, z: 6.5 }, endPos: { x: 5.1, y: 4.3, z: -1.5 }, color: '#fde047', secondaryColor: '#fb923c' },
+    { kind: 'string_lights', pos: { x: -6.5, y: 5.2, z: -1.5 }, endPos: { x: 5.1, y: 4.3, z: -9.5 }, color: '#fde047', secondaryColor: '#ffedd5' },
+    { kind: 'banner_flag', pos: { x: -12.0, y: 4.5, z: 13.2 }, endPos: { x: 12.0, y: 4.5, z: 13.2 }, color: COBALT, secondaryColor: TERRACOTTA },
+    { kind: 'banner_flag', pos: { x: -6.8, y: 6.8, z: 1.0 }, color: TERRACOTTA, secondaryColor: '#fef3c7' },
+    { kind: 'banner_flag', pos: { x: 15.1, y: 6.4, z: -1.2 }, rotY: Math.PI / 2, color: COBALT, secondaryColor: '#fef3c7' },
+    // Crisp Valorant Painted Wall Wayfinding Signage
+    { kind: 'wall_sign', pos: { x: -8.5, y: 2.35, z: 13.6 }, label: '◄ A BASTION', color: '#f97316' },
+    { kind: 'wall_sign', pos: { x: 8.5, y: 2.35, z: 13.6 }, label: 'B SÄULENHOF ►', color: '#38bdf8' },
+    { kind: 'wall_sign', pos: { x: -1.2, y: 2.4, z: -15.7 }, rotY: Math.PI, label: '◄ B HAFEN | A ►', color: '#fbbf24' },
+    { kind: 'barrel_stack', pos: { x: 22.2, y: 0, z: 14.5 }, color: TERRACOTTA, secondaryColor: COBALT },
   ];
 
   const attackSpawns = [
@@ -493,33 +525,40 @@ export function createNeoShibuyaMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const TITANIUM = '#dce3ec';
-  const SLATE_FLOOR = '#677489';
-  const PLAZA_LIGHT = '#94a3b8';
+  const TITANIUM = '#4d5b70';
+  const SLATE_FLOOR = '#2b3444';
+  const PLAZA_LIGHT = '#3d4a5e';
   const TORII_RED = '#e11d48';
   const CYBER_CYAN = '#06b6d4';
   const NEON_PINK = '#ec4899';
-  const BAMBOO_WOOD = '#b78856';
+  const BAMBOO_WOOD = '#9c6b3e';
 
   const theme: MapTheme = {
-    skyZenith: '#312e81',
-    skyHorizon: '#f472b6',
-    skyGround: '#38bdf8',
-    sunColor: '#ffd1dc',
-    sunDir: { x: -0.58, y: 0.56, z: -0.59 },
-    sunIntensity: 2.85,
-    hemiSky: '#c084fc',
-    hemiGround: '#64748b',
-    hemiIntensity: 1.52,
-    bounceColor: '#38bdf8',
-    bounceIntensity: 0.82,
-    fogColor: '#c084fc',
+    skyZenith: '#1e1b4b',
+    skyHorizon: '#db2777',
+    skyGround: '#0e7490',
+    sunColor: '#ffbfd9',
+    sunDir: { x: -0.58, y: 0.52, z: -0.62 },
+    sunIntensity: 2.95,
+    hemiSky: '#a855f7',
+    hemiGround: '#1e293b',
+    hemiIntensity: 1.32,
+    bounceColor: '#22d3ee',
+    bounceIntensity: 0.72,
+    fogColor: '#6d28d9',
     fogDensity: 0.0024,
-    cloudColor: '#fbcfe8',
+    cloudColor: '#f9a8d4',
     cloudCoverage: 0.42,
     vista: 'cyber_city',
-    accentPrimary: TORII_RED,
+    accentPrimary: NEON_PINK,
     accentSecondary: CYBER_CYAN,
+    archStyle: 'cyber_tokyo',
+    plinthColor: '#161f2e',
+    trimColor: '#334155',
+    soffitColor: '#111827',
+    shadowColor: '#1e1b4b',
+    wallSurface: 'cyber_panel',
+    floorSurface: 'wet_asphalt',
   };
 
   boxes.push(box('ns_floor', -24, -0.5, -24, 24, 0, 24, 'concrete', SLATE_FLOOR, 'floor'));
@@ -614,13 +653,13 @@ export function createNeoShibuyaMap(): MapDefinition {
   boxes.push(box('ns_wall_def_c', -4.5, 0, -16.8, 3.5, 3.4, -16.1, 'concrete', TITANIUM, 'wall'));
 
   // Site A Cover (1. OG)
-  boxes.push(box('ns_a_server', -14.2, 4.0, -4.2, -12.4, 6.2, -2.0, 'metal', '#334155', 'pillar'));
-  boxes.push(box('ns_a_crate1', -17.0, 4.0, -6.8, -15.2, 5.55, -5.0, 'wood', BAMBOO_WOOD, 'crate', 0.62));
+  boxes.push(box('ns_a_server', -14.2, 4.0, -4.2, -12.4, 6.2, -2.0, 'metal', '#293548', 'pillar'));
+  boxes.push(box('ns_a_crate1', -17.0, 4.0, -6.8, -15.2, 5.55, -5.0, 'wood', BAMBOO_WOOD, 'crate', 0.62, true));
   boxes.push(box('ns_a_screen', -11.5, 4.0, 0.2, -9.2, 5.8, 0.45, 'drywall', NEON_PINK, 'drywall', 0.72));
 
   // Site B Cover (EG — Hologram Sakura Garden X: 6.5..20.5, Z: -16.5..-6.0)
   boxes.push(box('ns_b_holo_ped', 12.2, 0, -11.8, 14.2, 1.4, -9.8, 'metal', CYBER_CYAN, 'railing'));
-  boxes.push(box('ns_b_crate1', 8.0, 0, -9.5, 9.8, 1.6, -7.7, 'wood', BAMBOO_WOOD, 'crate', 0.62));
+  boxes.push(box('ns_b_crate1', 8.0, 0, -9.5, 9.8, 1.6, -7.7, 'wood', BAMBOO_WOOD, 'crate', 0.62, true));
   boxes.push(box('ns_b_crate2', 16.4, 0, -14.2, 18.2, 1.65, -12.4, 'wood', BAMBOO_WOOD, 'crate', 0.62));
   boxes.push(box('ns_b_sign_cov', 10.5, 0, -15.2, 13.5, 2.2, -14.95, 'metal', TORII_RED, 'metal_plate', 0.5));
 
@@ -660,12 +699,33 @@ export function createNeoShibuyaMap(): MapDefinition {
   ];
 
   const props: MapProp[] = [
-    { kind: 'sakura_tree', pos: { x: 19.5, y: 0, z: -8.5 }, scale: 1.2 },
-    { kind: 'sakura_tree', pos: { x: -8.8, y: 0, z: 18.5 }, scale: 1.15 },
-    { kind: 'sakura_tree', pos: { x: 9.2, y: 0, z: 18.5 }, scale: 1.1 },
-    { kind: 'neon_billboard', pos: { x: -22.5, y: 5.8, z: -2.5 }, rotY: Math.PI / 2, color: '#06b6d4', secondaryColor: '#ec4899', label: 'NEO // 04' },
-    { kind: 'neon_billboard', pos: { x: 13.2, y: 5.4, z: -22.5 }, rotY: 0, color: '#ec4899', secondaryColor: '#38bdf8', label: 'SHIBUYA' },
+    // Layered Multi-Tone Sakura Blossom Trees with glowing hanging paper lanterns!
+    { kind: 'sakura_tree', pos: { x: 19.5, y: 0, z: -8.5 }, scale: 1.24 },
+    { kind: 'sakura_tree', pos: { x: -8.8, y: 0, z: 18.5 }, scale: 1.18 },
+    { kind: 'sakura_tree', pos: { x: 9.2, y: 0, z: 18.5 }, scale: 1.14 },
+    { kind: 'sakura_tree', pos: { x: 20.5, y: 0, z: -19.2 }, scale: 1.15 },
+    // Monumental Cyber-Tokyo Neon Billboards & Vertical Kanji Signs!
+    { kind: 'neon_billboard', pos: { x: -22.5, y: 6.2, z: -2.5 }, rotY: Math.PI / 2, color: '#06b6d4', secondaryColor: '#ec4899', label: 'NEO // SHIBUYA' },
+    { kind: 'neon_billboard', pos: { x: 13.2, y: 5.8, z: -22.5 }, rotY: 0, color: '#ec4899', secondaryColor: '#38bdf8', label: '電脳都市 04' },
+    { kind: 'neon_vertical', pos: { x: -7.5, y: 6.6, z: 3.8 }, color: '#ec4899', label: '渋谷電脳' },
+    { kind: 'neon_vertical', pos: { x: 8.5, y: 6.6, z: 3.8 }, color: '#06b6d4', label: '電光作戦' },
+    { kind: 'neon_vertical', pos: { x: 22.4, y: 5.6, z: -9.5 }, rotY: -Math.PI / 2, color: '#f43f5e', label: '桜庭園' },
+    // Glowing Overhead Japanese Paper Lantern Garlands draped across Mid & Skybridge!
+    { kind: 'lantern_string', pos: { x: -7.5, y: 6.4, z: -4.2 }, endPos: { x: 8.5, y: 6.4, z: -0.4 }, color: '#f43f5e', secondaryColor: '#fbbf24' },
+    { kind: 'lantern_string', pos: { x: -4.5, y: 4.5, z: 13.5 }, endPos: { x: 4.5, y: 4.5, z: 13.5 }, color: '#ec4899', secondaryColor: '#22d3ee' },
+    { kind: 'lantern_string', pos: { x: 6.0, y: 4.4, z: -13.0 }, endPos: { x: 20.0, y: 4.4, z: -6.5 }, color: '#f43f5e', secondaryColor: '#fde047' },
+    // Cyber-Tokyo Street Storytelling: Illuminated Drink Vending Machines & Rooftop AC Units!
+    { kind: 'vending_machine', pos: { x: -11.5, y: 0, z: 14.6 }, rotY: 0, color: '#1e293b', secondaryColor: '#06b6d4' },
+    { kind: 'vending_machine', pos: { x: 11.2, y: 0, z: 14.6 }, rotY: 0, color: '#3b0764', secondaryColor: '#ec4899' },
+    { kind: 'vending_machine', pos: { x: -3.2, y: 0, z: -17.3 }, rotY: Math.PI, color: '#1e293b', secondaryColor: '#22d3ee' },
+    { kind: 'ac_unit', pos: { x: -4.8, y: 2.8, z: 6.5 }, rotY: Math.PI / 2 },
+    { kind: 'ac_unit', pos: { x: 5.5, y: 3.5, z: -9.8 }, rotY: -Math.PI / 2 },
+    { kind: 'vent_duct', pos: { x: 0.5, y: 3.25, z: -2.3 }, size: { x: 14.5, y: 0.42, z: 0.68 } },
+    // Iconic Torii Entrance Archway & Wayfinding Murals
     { kind: 'archway', pos: { x: 0, y: 0, z: 13.8 }, scale: 1.15, color: TORII_RED },
+    { kind: 'wall_sign', pos: { x: -8.6, y: 2.35, z: 14.3 }, label: '◄ A SHINKANSEN', color: '#ec4899' },
+    { kind: 'wall_sign', pos: { x: 8.6, y: 2.35, z: 14.3 }, label: 'B SAKURA ►', color: '#06b6d4' },
+    { kind: 'wall_sign', pos: { x: -0.5, y: 2.35, z: -16.9 }, rotY: Math.PI, label: '◄ B | MID | A ►', color: '#22d3ee' },
     { kind: 'holo_beacon', pos: { x: -13.2, y: 4.0, z: -3.0 }, color: '#ec4899', label: 'A' },
     { kind: 'holo_beacon', pos: { x: 13.2, y: 0, z: -10.8 }, color: '#06b6d4', label: 'B' },
   ];
@@ -788,32 +848,39 @@ export function createAlpineSpireMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const SNOW_WHITE = '#eaf2f8';
-  const ICE_SLATE = '#cbd5e1';
-  const ARCTIC_ORANGE = '#ea580c';
+  const SNOW_WHITE = '#cfe0ef';
+  const ICE_SLATE = '#697e96';
+  const ARCTIC_ORANGE = '#dc5310';
   const COBALT_TECH = '#1d4ed8';
-  const TITANIUM_DARK = '#475569';
-  const PINE_CRATE = '#a4784c';
+  const TITANIUM_DARK = '#334155';
+  const PINE_CRATE = '#8d6239';
 
   const theme: MapTheme = {
-    skyZenith: '#0369a1',
-    skyHorizon: '#bae6fd',
-    skyGround: '#e0f2fe',
-    sunColor: '#fffbeb',
-    sunDir: { x: 0.45, y: 0.72, z: -0.52 },
-    sunIntensity: 3.1,
-    hemiSky: '#bae6fd',
-    hemiGround: '#cbd5e1',
-    hemiIntensity: 1.55,
-    bounceColor: '#e0f2fe',
-    bounceIntensity: 0.78,
-    fogColor: '#cfe9fc',
-    fogDensity: 0.0022,
+    skyZenith: '#075985',
+    skyHorizon: '#93c5fd',
+    skyGround: '#dbeafe',
+    sunColor: '#fff4d6',
+    sunDir: { x: 0.48, y: 0.66, z: -0.58 },
+    sunIntensity: 3.15,
+    hemiSky: '#93c5fd',
+    hemiGround: '#334c6b',
+    hemiIntensity: 1.38,
+    bounceColor: '#7dd3fc',
+    bounceIntensity: 0.65,
+    fogColor: '#a9d3f5',
+    fogDensity: 0.0021,
     cloudColor: '#ffffff',
     cloudCoverage: 0.5,
     vista: 'alpine',
     accentPrimary: ARCTIC_ORANGE,
-    accentSecondary: COBALT_TECH,
+    accentSecondary: '#38bdf8',
+    archStyle: 'arctic_tech',
+    plinthColor: '#1e2c3e',
+    trimColor: '#475a70',
+    soffitColor: '#1b2636',
+    shadowColor: '#1e3a5f',
+    wallSurface: 'arctic_cladding',
+    floorSurface: 'concrete_floor',
   };
 
   boxes.push(box('as_snow_floor', -24, -0.5, -24, 24, 0, 24, 'gravel', SNOW_WHITE, 'floor'));
@@ -900,14 +967,14 @@ export function createAlpineSpireMap(): MapDefinition {
   // Site B Cryo Containers (East Ground X: 7.0..20.5, Z: -14.5..-1.5)
   boxes.push(box('as_cont_b1', 7.2, 0, -4.5, 9.8, 2.8, 2.5, 'metal', ARCTIC_ORANGE, 'container'));
   boxes.push(box('as_cont_b2', 16.5, 0, -14.2, 19.2, 2.8, -7.2, 'metal', COBALT_TECH, 'container'));
-  boxes.push(box('as_b_crate1', 11.2, 0, -8.5, 13.0, 1.65, -6.7, 'wood', PINE_CRATE, 'crate', 0.62));
+  boxes.push(box('as_b_crate1', 11.2, 0, -8.5, 13.0, 1.65, -6.7, 'wood', PINE_CRATE, 'crate', 0.62, true));
   boxes.push(box('as_b_crate2', 8.5, 0, -13.8, 10.3, 1.6, -12.0, 'wood', PINE_CRATE, 'crate', 0.62));
   boxes.push(box('as_b_shield', 12.8, 0, -3.5, 15.6, 2.1, -3.25, 'metal', ICE_SLATE, 'metal_plate', 0.5));
 
   // Site A Hangar Cover (1. OG)
   boxes.push(box('as_a_pil', -13.2, 4.2, -7.5, -11.8, 7.6, -6.1, 'metal', TITANIUM_DARK, 'pillar'));
   boxes.push(box('as_a_canopy', -17.5, 7.6, -10.5, -8.5, 8.0, -2.5, 'metal', ARCTIC_ORANGE, 'trim'));
-  boxes.push(box('as_a_crate1', -16.8, 4.2, -4.2, -15.0, 5.75, -2.4, 'wood', PINE_CRATE, 'crate', 0.62));
+  boxes.push(box('as_a_crate1', -16.8, 4.2, -4.2, -15.0, 5.75, -2.4, 'wood', PINE_CRATE, 'crate', 0.62, true));
   boxes.push(box('as_a_crate2', -10.4, 4.2, -10.8, -8.6, 5.7, -9.0, 'wood', PINE_CRATE, 'crate', 0.62));
 
   // Defense Spawn Snow Barrier
@@ -946,11 +1013,29 @@ export function createAlpineSpireMap(): MapDefinition {
   ];
 
   const props: MapProp[] = [
-    { kind: 'pine_tree', pos: { x: -21.8, y: 0, z: 19.5 }, scale: 1.2 },
-    { kind: 'pine_tree', pos: { x: 21.8, y: 0, z: 19.2 }, scale: 1.25 },
-    { kind: 'pine_tree', pos: { x: 21.5, y: 0, z: -20.5 }, scale: 1.15 },
-    { kind: 'pine_tree', pos: { x: -21.5, y: 0, z: -20.5 }, scale: 1.1 },
-    { kind: 'radar_dish', pos: { x: -13.0, y: 8.0, z: -6.5 }, scale: 1.2, color: SNOW_WHITE },
+    // Snow-Dusted Alpine Spruces framing the Polar Station
+    { kind: 'pine_tree', pos: { x: -21.8, y: 0, z: 19.5 }, scale: 1.24 },
+    { kind: 'pine_tree', pos: { x: 21.8, y: 0, z: 19.2 }, scale: 1.28 },
+    { kind: 'pine_tree', pos: { x: 21.5, y: 0, z: -20.5 }, scale: 1.2 },
+    { kind: 'pine_tree', pos: { x: -21.5, y: 0, z: -20.5 }, scale: 1.15 },
+    { kind: 'pine_tree', pos: { x: -21.8, y: 0, z: -15.2 }, scale: 0.95 },
+    { kind: 'pine_tree', pos: { x: 21.8, y: 0, z: 8.5 }, scale: 1.05 },
+    // Rotating Arctic Radar Array + Glowing Liquid-Nitrogen Cryo Tanks!
+    { kind: 'radar_dish', pos: { x: -13.0, y: 8.0, z: -6.5 }, scale: 1.25, color: '#e2e8f0' },
+    { kind: 'cryo_tank', pos: { x: 21.2, y: 0, z: -4.2 }, color: '#38bdf8' },
+    { kind: 'cryo_tank', pos: { x: 21.2, y: 0, z: -12.5 }, color: '#22d3ee' },
+    { kind: 'cryo_tank', pos: { x: -19.8, y: 4.2, z: -12.0 }, color: '#38bdf8', scale: 0.88 },
+    // Overhead Steel Cargo Crane & Polar Piping
+    { kind: 'gantry_crane', pos: { x: 13.5, y: 6.4, z: -9.0 }, size: { x: 12.5, y: 1, z: 1 }, color: ARCTIC_ORANGE },
+    { kind: 'pipe_cluster', pos: { x: -9.2, y: 3.1, z: 13.8 }, size: { x: 7.5, y: 1, z: 1 }, color: '#38bdf8' },
+    { kind: 'vent_duct', pos: { x: -13.0, y: 7.35, z: -6.5 }, size: { x: 8.2, y: 0.55, z: 0.72 } },
+    { kind: 'barrel_stack', pos: { x: -10.8, y: 0, z: 18.2 }, color: ARCTIC_ORANGE, secondaryColor: COBALT_TECH },
+    { kind: 'barrel_stack', pos: { x: 11.2, y: 0, z: 18.2 }, color: COBALT_TECH, secondaryColor: ARCTIC_ORANGE },
+    { kind: 'ac_unit', pos: { x: 8.5, y: 2.8, z: -1.0 }, rotY: Math.PI / 2 },
+    // High-Contrast Arctic Sector Wayfinding Signs
+    { kind: 'wall_sign', pos: { x: -9.2, y: 2.45, z: 13.8 }, label: '◄ A RADAR-HANGAR', color: '#f97316' },
+    { kind: 'wall_sign', pos: { x: 9.2, y: 2.45, z: 13.8 }, label: 'B CRYO-DOCK ►', color: '#38bdf8' },
+    { kind: 'banner_flag', pos: { x: -5.0, y: 4.8, z: 13.3 }, endPos: { x: 5.0, y: 4.8, z: 13.3 }, color: ARCTIC_ORANGE, secondaryColor: '#38bdf8' },
     { kind: 'holo_beacon', pos: { x: -13.0, y: 4.2, z: -5.5 }, color: '#f97316', label: 'A' },
     { kind: 'holo_beacon', pos: { x: 12.2, y: 0, z: -9.8 }, color: '#38bdf8', label: 'B' },
   ];
@@ -1061,33 +1146,40 @@ export function createSolarOasisMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const SANDSTONE = '#ebd3ad';
-  const SANDSTONE_RICH = '#dfb984';
-  const DESERT_TILE = '#e2c598';
+  const SANDSTONE = '#cf9e65';
+  const SANDSTONE_RICH = '#ba854b';
+  const DESERT_TILE = '#c49866';
   const ROYAL_GOLD = '#d97706';
   const EMERALD_TEAL = '#0d9488';
-  const LAPIS_BLUE = '#1d4ed8';
-  const CEDAR_CRATE = '#9c6b3c';
+  const LAPIS_BLUE = '#1e40af';
+  const CEDAR_CRATE = '#85562d';
 
   const theme: MapTheme = {
-    skyZenith: '#0284c7',
-    skyHorizon: '#fde68a',
-    skyGround: '#fed7aa',
-    sunColor: '#fffbeb',
-    sunDir: { x: -0.48, y: 0.78, z: 0.4 },
+    skyZenith: '#0369a1',
+    skyHorizon: '#fcd34d',
+    skyGround: '#f59e0b',
+    sunColor: '#ffedc2',
+    sunDir: { x: -0.54, y: 0.68, z: 0.48 },
     sunIntensity: 3.15,
     hemiSky: '#7dd3fc',
-    hemiGround: '#e4c18a',
-    hemiIntensity: 1.5,
-    bounceColor: '#fcd34d',
-    bounceIntensity: 0.8,
-    fogColor: '#f8dfa8',
-    fogDensity: 0.0023,
-    cloudColor: '#fffbeb',
+    hemiGround: '#593920',
+    hemiIntensity: 1.34,
+    bounceColor: '#f59e0b',
+    bounceIntensity: 0.65,
+    fogColor: '#e4be82',
+    fogDensity: 0.0022,
+    cloudColor: '#fff7db',
     cloudCoverage: 0.34,
     vista: 'desert_oasis',
     accentPrimary: ROYAL_GOLD,
     accentSecondary: EMERALD_TEAL,
+    archStyle: 'desert_citadel',
+    plinthColor: '#5c3a21',
+    trimColor: '#9c6334',
+    soffitColor: '#3f2818',
+    shadowColor: '#3a2b42',
+    wallSurface: 'desert_masonry',
+    floorSurface: 'mosaic_tile',
   };
 
   boxes.push(box('so_floor', -24, -0.5, -24, 24, 0, 24, 'concrete', DESERT_TILE, 'floor'));
@@ -1177,12 +1269,12 @@ export function createSolarOasisMap(): MapDefinition {
   // Site A Temple Cover (East 1. OG)
   boxes.push(box('so_a_pil1', 12.4, 4.0, -4.2, 13.8, 7.4, -2.8, 'concrete', ROYAL_GOLD, 'pillar'));
   boxes.push(box('so_a_dome_trim', 10.2, 7.4, -6.5, 16.2, 7.8, -0.5, 'concrete', LAPIS_BLUE, 'trim'));
-  boxes.push(box('so_a_crate1', 15.5, 4.0, -1.8, 17.3, 5.55, 0.0, 'wood', CEDAR_CRATE, 'crate', 0.62));
+  boxes.push(box('so_a_crate1', 15.5, 4.0, -1.8, 17.3, 5.55, 0.0, 'wood', CEDAR_CRATE, 'crate', 0.62, true));
   boxes.push(box('so_a_crate2', 9.2, 4.0, -7.8, 11.0, 5.5, -6.0, 'wood', CEDAR_CRATE, 'crate', 0.62));
 
   // Site B Emerald Pool Atrium Cover (West EG, X: -20.5..-6.0, Z: -15.5..-3.5)
   boxes.push(box('so_b_pool_rim', -13.8, 0, -10.8, -10.4, 0.85, -7.4, 'concrete', EMERALD_TEAL, 'railing'));
-  boxes.push(box('so_b_crate1', -8.8, 0, -7.2, -7.0, 1.6, -5.4, 'wood', CEDAR_CRATE, 'crate', 0.62));
+  boxes.push(box('so_b_crate1', -8.8, 0, -7.2, -7.0, 1.6, -5.4, 'wood', CEDAR_CRATE, 'crate', 0.62, true));
   boxes.push(box('so_b_crate2', -17.8, 0, -13.8, -16.0, 1.65, -12.0, 'wood', CEDAR_CRATE, 'crate', 0.62));
   boxes.push(box('so_b_screen', -14.8, 0, -5.2, -12.0, 2.2, -4.95, 'wood', ROYAL_GOLD, 'drywall', 0.7));
 
@@ -1220,13 +1312,31 @@ export function createSolarOasisMap(): MapDefinition {
   ];
 
   const props: MapProp[] = [
-    { kind: 'palm_tree', pos: { x: -21.5, y: 0, z: -19.5 }, scale: 1.25 },
-    { kind: 'palm_tree', pos: { x: -21.5, y: 0, z: 19.2 }, scale: 1.15 },
-    { kind: 'palm_tree', pos: { x: 21.5, y: 0, z: 19.2 }, scale: 1.2 },
-    { kind: 'palm_tree', pos: { x: 21.5, y: 0, z: -20.2 }, scale: 1.1 },
-    { kind: 'water_pool', pos: { x: -12.1, y: 0.86, z: -9.1 }, size: { x: 2.9, y: 0.08, z: 2.9 }, color: '#14b8a6' },
+    // Oasis Palms & Desert Cypresses
+    { kind: 'palm_tree', pos: { x: -21.5, y: 0, z: -19.5 }, scale: 1.28 },
+    { kind: 'palm_tree', pos: { x: -21.5, y: 0, z: 19.2 }, scale: 1.18 },
+    { kind: 'palm_tree', pos: { x: 21.5, y: 0, z: 19.2 }, scale: 1.24 },
+    { kind: 'palm_tree', pos: { x: 21.5, y: 0, z: -20.2 }, scale: 1.14 },
+    { kind: 'cypress_tree', pos: { x: -13.2, y: 0, z: 14.5 }, scale: 1.15 },
+    { kind: 'cypress_tree', pos: { x: 13.2, y: 0, z: 14.5 }, scale: 1.15 },
+    // Animated Shimmering GLSL Emerald Oasis Pool!
+    { kind: 'water_pool', pos: { x: -12.1, y: 0.86, z: -9.1 }, size: { x: 3.1, y: 0.08, z: 3.1 }, color: '#2dd4bf', secondaryColor: '#0f766e' },
+    // Grand Citadel Entrance Archway, Striped Bazaar Canopies & Spice Market Stalls!
     { kind: 'archway', pos: { x: 0, y: 0, z: 13.3 }, scale: 1.2, color: ROYAL_GOLD },
     { kind: 'awning', pos: { x: -15.4, y: 3.6, z: 0.5 }, rotY: Math.PI / 2, color: EMERALD_TEAL, secondaryColor: '#fef3c7' },
+    { kind: 'awning', pos: { x: -8.5, y: 3.1, z: 12.8 }, rotY: Math.PI, color: ROYAL_GOLD, secondaryColor: '#fef3c7' },
+    { kind: 'awning', pos: { x: 8.5, y: 3.1, z: 12.8 }, rotY: Math.PI, color: LAPIS_BLUE, secondaryColor: '#fef3c7' },
+    { kind: 'market_stall', pos: { x: -11.5, y: 0, z: 22.3 }, rotY: Math.PI, color: EMERALD_TEAL, secondaryColor: '#fef3c7' },
+    { kind: 'market_stall', pos: { x: 11.5, y: 0, z: 22.3 }, rotY: Math.PI, color: '#b45309', secondaryColor: '#fef3c7' },
+    // Warm Overhead Bazaar String Lights & Festive Banners across Obelisk Plaza
+    { kind: 'string_lights', pos: { x: -5.2, y: 4.5, z: -1.0 }, endPos: { x: 6.5, y: 5.1, z: 3.5 }, color: '#fde047', secondaryColor: '#f97316' },
+    { kind: 'string_lights', pos: { x: -5.2, y: 4.5, z: -11.5 }, endPos: { x: 6.5, y: 5.1, z: -9.5 }, color: '#fde047', secondaryColor: '#5eead4' },
+    { kind: 'banner_flag', pos: { x: -12.0, y: 4.6, z: 13.3 }, endPos: { x: 12.0, y: 4.6, z: 13.3 }, color: EMERALD_TEAL, secondaryColor: ROYAL_GOLD },
+    { kind: 'banner_flag', pos: { x: 6.6, y: 6.6, z: -5.8 }, rotY: Math.PI / 2, color: LAPIS_BLUE, secondaryColor: '#fde047' },
+    // Bold Valorant Oasis Wayfinding Signs
+    { kind: 'wall_sign', pos: { x: -8.5, y: 2.35, z: 13.8 }, label: '◄ B SMARAGD-POOL', color: '#14b8a6' },
+    { kind: 'wall_sign', pos: { x: 8.5, y: 2.35, z: 13.8 }, label: 'A SONNENTEMPEL ►', color: '#f59e0b' },
+    { kind: 'wall_sign', pos: { x: 1.0, y: 2.35, z: -16.6 }, rotY: Math.PI, label: '◄ A TEMPEL | B ►', color: '#fbbf24' },
     { kind: 'holo_beacon', pos: { x: 13.2, y: 4.0, z: -3.2 }, color: '#f59e0b', label: 'A' },
     { kind: 'holo_beacon', pos: { x: -12.2, y: 0, z: -12.2 }, color: '#14b8a6', label: 'B' },
   ];
@@ -1342,33 +1452,40 @@ export function createSkylineZenithMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const WHITE_MARBLE = '#f1f5f9';
-  const MARBLE_TILE = '#e2e8f0';
-  const CHAMPAGNE_GOLD = '#eab308';
-  const ZEN_TURF = '#22c55e';
-  const SKY_GLASS = '#38bdf8';
-  const TEAK_WOOD = '#a87648';
-  const HELI_SLATE = '#475569';
+  const WHITE_MARBLE = '#cfd7e3';
+  const MARBLE_TILE = '#bcc7d6';
+  const CHAMPAGNE_GOLD = '#ca8a04';
+  const ZEN_TURF = '#16a34a';
+  const SKY_GLASS = '#0284c7';
+  const TEAK_WOOD = '#8c5d34';
+  const HELI_SLATE = '#334155';
 
   const theme: MapTheme = {
-    skyZenith: '#0284c7',
-    skyHorizon: '#e0f2fe',
-    skyGround: '#f8fafc',
-    sunColor: '#ffffff',
-    sunDir: { x: 0.42, y: 0.82, z: 0.38 },
+    skyZenith: '#0369a1',
+    skyHorizon: '#bae6fd',
+    skyGround: '#e2e8f0',
+    sunColor: '#fff9eb',
+    sunDir: { x: 0.48, y: 0.72, z: 0.5 },
     sunIntensity: 3.1,
-    hemiSky: '#bae6fd',
-    hemiGround: '#e2e8f0',
-    hemiIntensity: 1.52,
-    bounceColor: '#fef08a',
-    bounceIntensity: 0.72,
-    fogColor: '#d8effd',
-    fogDensity: 0.0018,
+    hemiSky: '#93c5fd',
+    hemiGround: '#3b4a5e',
+    hemiIntensity: 1.36,
+    bounceColor: '#fde047',
+    bounceIntensity: 0.62,
+    fogColor: '#bae6fd',
+    fogDensity: 0.0017,
     cloudColor: '#ffffff',
-    cloudCoverage: 0.58,
+    cloudCoverage: 0.56,
     vista: 'skyline',
     accentPrimary: CHAMPAGNE_GOLD,
     accentSecondary: ZEN_TURF,
+    archStyle: 'luxury_penthouse',
+    plinthColor: '#1e2633',
+    trimColor: '#374151',
+    soffitColor: '#19222e',
+    shadowColor: '#24344d',
+    wallSurface: 'veined_marble',
+    floorSurface: 'veined_marble',
   };
 
   boxes.push(box('sz_floor_marble', -24, -0.5, -24, 24, 0, 24, 'concrete', MARBLE_TILE, 'floor'));
@@ -1457,13 +1574,13 @@ export function createSkylineZenithMap(): MapDefinition {
   boxes.push(box('sz_def_screen', -2.5, 0, -18.5, 3.5, 2.6, -17.9, 'concrete', CHAMPAGNE_GOLD, 'wall'));
 
   // Helipad Site A Cover (1. OG, Y = 4.4..)
-  boxes.push(box('sz_a_crate1', 10.5, 4.4, -3.5, 12.3, 5.95, -1.7, 'wood', TEAK_WOOD, 'crate', 0.62));
+  boxes.push(box('sz_a_crate1', 10.5, 4.4, -3.5, 12.3, 5.95, -1.7, 'wood', TEAK_WOOD, 'crate', 0.62, true));
   boxes.push(box('sz_a_crate2', 16.5, 4.4, -9.8, 18.3, 5.95, -8.0, 'wood', TEAK_WOOD, 'crate', 0.62));
   boxes.push(box('sz_a_monolith', 13.2, 4.4, -7.2, 14.6, 7.4, -5.8, 'concrete', CHAMPAGNE_GOLD, 'pillar'));
 
   // Zen Garden Site B Cover (West EG)
   boxes.push(box('sz_b_monolith', -13.6, 0, -10.5, -12.0, 3.4, -8.9, 'concrete', WHITE_MARBLE, 'pillar'));
-  boxes.push(box('sz_b_crate1', -9.4, 0, -7.4, -7.6, 1.6, -5.6, 'wood', TEAK_WOOD, 'crate', 0.62));
+  boxes.push(box('sz_b_crate1', -9.4, 0, -7.4, -7.6, 1.6, -5.6, 'wood', TEAK_WOOD, 'crate', 0.62, true));
   boxes.push(box('sz_b_crate2', -17.8, 0, -13.6, -16.0, 1.65, -11.8, 'wood', TEAK_WOOD, 'crate', 0.62));
   boxes.push(box('sz_b_teak_wall', -16.2, 0, -6.0, -13.4, 2.2, -5.75, 'wood', TEAK_WOOD, 'drywall', 0.68));
 
@@ -1501,10 +1618,30 @@ export function createSkylineZenithMap(): MapDefinition {
   ];
 
   const props: MapProp[] = [
-    { kind: 'helipad', pos: { x: 14.2, y: 4.42, z: -5.5 }, scale: 1.0, color: CHAMPAGNE_GOLD },
-    { kind: 'palm_tree', pos: { x: -19.2, y: 0, z: -5.2 }, scale: 1.05 },
-    { kind: 'palm_tree', pos: { x: -19.2, y: 0, z: -14.8 }, scale: 1.1 },
+    // Illuminated Executive Helipad + Perimeter Aviation LED Beacons
+    { kind: 'helipad', pos: { x: 14.2, y: 4.43, z: -5.5 }, scale: 1.02, color: '#eab308' },
+    // Lush Penthouse Palms & Sculpted Marble Planters
+    { kind: 'palm_tree', pos: { x: -19.2, y: 0, z: -5.2 }, scale: 1.1 },
+    { kind: 'palm_tree', pos: { x: -19.2, y: 0, z: -14.8 }, scale: 1.15 },
+    { kind: 'palm_tree', pos: { x: 21.8, y: 0, z: 18.8 }, scale: 1.18 },
+    { kind: 'palm_tree', pos: { x: -21.8, y: 0, z: 18.8 }, scale: 1.15 },
+    { kind: 'marble_planter', pos: { x: -10.5, y: 0, z: 22.0 } },
+    { kind: 'marble_planter', pos: { x: 10.5, y: 0, z: 22.0 } },
+    { kind: 'marble_planter', pos: { x: -10.5, y: 0, z: -22.0 } },
+    { kind: 'marble_planter', pos: { x: 10.5, y: 0, z: -22.0 } },
+    // Champagne-Gold & Tinted-Glass Penthouse Shade Pergolas!
+    { kind: 'glass_pergola', pos: { x: 0.5, y: 4.4, z: -5.5 }, size: { x: 7.5, y: 3.3, z: 4.5 }, color: '#eab308' },
+    { kind: 'glass_pergola', pos: { x: -18.2, y: 2.4, z: 4.0 }, size: { x: 5.4, y: 3.0, z: 5.5 }, color: '#eab308' },
+    // Warm Overhead Lounge Café String Lights over Zen Garden & Atrium
+    { kind: 'string_lights', pos: { x: -19.5, y: 4.2, z: -4.2 }, endPos: { x: -5.8, y: 4.0, z: -12.5 }, color: '#fde047', secondaryColor: '#fef9c3' },
+    { kind: 'string_lights', pos: { x: -12.0, y: 4.4, z: 13.8 }, endPos: { x: 12.0, y: 4.4, z: 13.8 }, color: '#fde047', secondaryColor: '#38bdf8' },
+    // Reflecting Sky-Water Decorative Strip in Defense Terrace
+    { kind: 'water_pool', pos: { x: 12.0, y: 0.04, z: -21.8 }, size: { x: 6.5, y: 0.06, z: 2.2 }, color: '#38bdf8', secondaryColor: '#0369a1' },
+    // Grand Penthouse Gold Archway & Executive Wayfinding Signage
     { kind: 'archway', pos: { x: 0, y: 0, z: 13.8 }, scale: 1.15, color: CHAMPAGNE_GOLD },
+    { kind: 'wall_sign', pos: { x: -8.2, y: 2.4, z: 14.3 }, label: '◄ B ZEN-GARTEN', color: '#22c55e' },
+    { kind: 'wall_sign', pos: { x: 8.2, y: 2.4, z: 14.3 }, label: 'A HELIPAD (1. OG) ►', color: '#eab308' },
+    { kind: 'wall_sign', pos: { x: 0.5, y: 1.65, z: -18.6 }, rotY: Math.PI, label: 'ZENITH PENTHOUSE // 420M', color: '#eab308' },
     { kind: 'holo_beacon', pos: { x: 14.2, y: 4.4, z: -5.5 }, color: '#eab308', label: 'A' },
     { kind: 'holo_beacon', pos: { x: -12.8, y: 0, z: -12.2 }, color: '#22c55e', label: 'B' },
   ];

@@ -24,11 +24,16 @@ import {
   type SurfaceMaterial,
   type TeamId,
   type Vec3,
-  type VistaStyle,
   type WorldSnapshot,
   DEFAULT_LOADOUT,
 } from '@deadshift/shared';
 import { DeadshiftAssetLoader } from './assetLoader.js';
+import { buildArchitecturalMap } from './mapArchitect.js';
+import {
+  buildDetailedMapProp,
+  buildEpicHorizonVista,
+  type AnimatedMapElement,
+} from './mapProps.js';
 import { MaterialLibrary } from './materials.js';
 import {
   applyMenuHeroStance,
@@ -199,15 +204,19 @@ const TacticalGradeShader = {
       vec3 e = texture2D(tDiffuse, vUv + vec2(uTexelSize.x, 0.0)).rgb;
       vec3 w = texture2D(tDiffuse, vUv - vec2(uTexelSize.x, 0.0)).rgb;
       vec3 blur = (n + s + e + w) * 0.25;
-      col = clamp(col + (col - blur) * 0.24, 0.0, 10.0);
+      col = clamp(col + (col - blur) * 0.3, 0.0, 10.0);
 
-      // Vibrant Fortnite / Valorant saturation & clean lifted midtones
+      // Valorant Filmic S-Curve Contrast + Cool-Shadow / Warm-Highlight Split-Toning (0% Film Grain!)
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(luma), col, 1.14);
-      col = clamp((col - 0.48) * 1.04 + 0.49, 0.0, 10.0);
+      col = mix(vec3(luma), col, 1.2);
+      // Punchy S-curve deepening dark architectural shadows while keeping sunlit highlights crisp
+      col = clamp((col - 0.45) * 1.16 + 0.46, 0.0, 10.0);
+      vec3 shadowTint = vec3(0.95, 0.98, 1.06);
+      vec3 highTint = vec3(1.04, 1.01, 0.96);
+      col *= mix(shadowTint, highTint, smoothstep(0.18, 0.78, luma));
 
-      // Ultra-clean gentle optical edge framing (zero grain!)
-      float vig = smoothstep(0.95, 0.3, dist * (1.0 + uVignette));
+      // Ultra-clean gentle optical edge framing
+      float vig = smoothstep(0.96, 0.32, dist * (1.0 + uVignette));
       col *= mix(1.0 - uVignette, 1.0, vig);
 
       gl_FragColor = vec4(max(col, 0.0), 1.0);
@@ -273,6 +282,9 @@ export class DeadshiftRenderer {
   private prevOnGround = true;
   private laserDotMesh: THREE.Mesh;
   private activeSkyMaterials: THREE.ShaderMaterial[] = [];
+  private activeWaterMaterials: THREE.ShaderMaterial[] = [];
+  private activeMapAnimations: AnimatedMapElement[] = [];
+  private menuWaterMaterials: THREE.ShaderMaterial[] = [];
   private menuHoloRings: THREE.Object3D[] = [];
   private menuSquadCompanions: Array<{
     rig: DetailedOperatorRig | null;
@@ -641,15 +653,10 @@ export class DeadshiftRenderer {
     };
     g.add(this.createSkyDomeMesh(lobbyTheme));
 
-    // Sparkling surrounding turquoise ocean & stylized distant island cliffs!
-    const sea = new THREE.Mesh(
-      new THREE.CircleGeometry(170, 40),
-      new THREE.MeshStandardMaterial({
-        color: 0x0ea5e9,
-        roughness: 0.22,
-        metalness: 0.18,
-      })
-    );
+    // Sparkling animated GLSL turquoise ocean & stylized distant island cliffs!
+    const seaMat = this.mats.createWaterMaterial('#0ea5e9', '#0369a1', 0.16);
+    this.menuWaterMaterials.push(seaMat);
+    const sea = new THREE.Mesh(new THREE.CircleGeometry(170, 40), seaMat);
     sea.rotation.x = -Math.PI / 2;
     sea.position.y = -1.35;
     g.add(sea);
@@ -683,10 +690,29 @@ export class DeadshiftRenderer {
     islandRim.position.set(-1.2, 0.01, -0.6);
     g.add(islandRim);
 
-    // Scenic Twin Background Archways + Lush Palm Trees (pure Fortnite Lobby Island vibe!)
-    g.add(this.buildMapProp({ kind: 'archway', pos: { x: 0, y: 0, z: -3.8 }, scale: 1.25, color: '#f59e0b' }));
-    g.add(this.buildMapProp({ kind: 'palm_tree', pos: { x: -3.9, y: 0, z: -3.4 }, scale: 1.1 }));
-    g.add(this.buildMapProp({ kind: 'palm_tree', pos: { x: 3.6, y: 0, z: -3.2 }, scale: 1.15 }));
+    // Scenic Twin Background Archways + Lush Multi-Frond Palm Trees (pure Fortnite Lobby Island vibe!)
+    const menuPropCtx = { mats: this.mats, waterMats: this.menuWaterMaterials, animated: [] };
+    g.add(
+      buildDetailedMapProp(
+        { kind: 'archway', pos: { x: 0, y: 0, z: -3.8 }, scale: 1.25, color: '#f59e0b' },
+        lobbyTheme,
+        menuPropCtx
+      )
+    );
+    g.add(
+      buildDetailedMapProp(
+        { kind: 'palm_tree', pos: { x: -3.9, y: 0, z: -3.4 }, scale: 1.1 },
+        lobbyTheme,
+        menuPropCtx
+      )
+    );
+    g.add(
+      buildDetailedMapProp(
+        { kind: 'palm_tree', pos: { x: 3.6, y: 0, z: -3.2 }, scale: 1.15 },
+        lobbyTheme,
+        menuPropCtx
+      )
+    );
 
     // 3. THREE FORTNITE HOLOGRAPHIC SQUAD PODIUMS (Center Hero + Left Squadmate + Right Squadmate!)
     const podiumConfigs = [
@@ -1127,13 +1153,16 @@ export class DeadshiftRenderer {
   }
 
   // ===========================================================================
-  // MATCH MAP LOADING (ALL 6 FORTNITE/VALORANT MAPS + TESTBAHN 04)
+  // MATCH MAP LOADING (VALORANT STUDIO ARCHITECTURE, HIGH CONTRAST & 360° VISTAS)
   // ===========================================================================
   public loadMap(map: MapDefinition): void {
-    // Clean up previous map sky shader refs (keep index 0 which belongs to menuStageGroup!)
+    // Clean up previous map sky/water shader refs & animations (keep index 0 sky for menuStageGroup!)
     if (this.activeSkyMaterials.length > 1) {
       this.activeSkyMaterials.length = 1;
     }
+    this.activeWaterMaterials = [];
+    this.activeMapAnimations = [];
+
     while (this.mapGroup.children.length > 0) {
       const ch = this.mapGroup.children[0];
       this.mapGroup.remove(ch);
@@ -1151,7 +1180,7 @@ export class DeadshiftRenderer {
       sunDir: { x: 0.5, y: 0.78, z: 0.38 },
       sunIntensity: 3.0,
       hemiSky: '#93c5fd',
-      hemiGround: '#d6c2a5',
+      hemiGround: '#526072',
       hemiIntensity: 1.48,
       bounceColor: '#fde68a',
       bounceIntensity: 0.75,
@@ -1167,15 +1196,21 @@ export class DeadshiftRenderer {
     this.scene.background = new THREE.Color(theme.skyHorizon);
     this.scene.fog = new THREE.FogExp2(theme.fogColor, theme.fogDensity);
 
-    // 1. Procedural Sky Dome with Animated Volumetric Clouds + 3D Horizon Vista!
-    this.mapGroup.add(this.createSkyDomeMesh(theme));
-    this.mapGroup.add(this.buildHorizonVista(theme.vista, theme));
+    const propCtx = {
+      mats: this.mats,
+      waterMats: this.activeWaterMaterials,
+      animated: this.activeMapAnimations,
+    };
 
-    // 2. UE5 Lumen-inspired Dual-Hemisphere + Sun + Bounce Global Illumination (balanced for crisp tile & wall detail!)
+    // 1. Procedural Sky Dome with Animated Volumetric Clouds + Multi-Layer 360° Horizon Diorama!
+    this.mapGroup.add(this.createSkyDomeMesh(theme));
+    this.mapGroup.add(buildEpicHorizonVista(theme.vista, theme, propCtx));
+
+    // 2. High-Contrast Valorant Lighting Rig: Strong Warm Key Sun vs. Deep Rich Shadow Fill!
     const hemi = new THREE.HemisphereLight(
       new THREE.Color(theme.hemiSky),
-      new THREE.Color(theme.hemiGround),
-      theme.hemiIntensity * 0.72
+      new THREE.Color(theme.shadowColor ?? theme.hemiGround),
+      theme.hemiIntensity * 0.48
     );
     this.mapGroup.add(hemi);
 
@@ -1187,7 +1222,7 @@ export class DeadshiftRenderer {
     ).normalize();
     const sunDirLight = new THREE.DirectionalLight(
       new THREE.Color(theme.sunColor),
-      theme.sunIntensity * 0.68
+      theme.sunIntensity * 0.92
     );
     sunDirLight.position.copy(sunNorm).multiplyScalar(58);
     sunDirLight.castShadow = true;
@@ -1203,254 +1238,39 @@ export class DeadshiftRenderer {
     sunDirLight.shadow.normalBias = 0.032;
     this.mapGroup.add(sunDirLight);
 
-    // Opposite-hemisphere indirect GI bounce light so indoor hallways & shaded walls stay bright & readable!
+    // Subtle complementary indirect GI bounce light so shadow sides stay deep, colorful & readable!
     const bounceLight = new THREE.DirectionalLight(
       new THREE.Color(theme.bounceColor),
-      theme.bounceIntensity * 0.62
+      theme.bounceIntensity * 0.34
     );
-    bounceLight.position.set(-sunNorm.x * 40, 24, -sunNorm.z * 40);
+    bounceLight.position.set(-sunNorm.x * 40, 22, -sunNorm.z * 40);
     this.mapGroup.add(bounceLight);
 
-    // 3. All Map Boxes with Clean Stylized-PBR Materials, Accent Trims & Real 3D Crate Props!
-    const accentTrimMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(theme.accentPrimary),
-      roughness: 0.42,
-      metalness: 0.35,
-    });
+    // 3. Full Valorant 3-Tier Architectural Kitbashing (Walls, Plinths, 1.58m Trims, I-Beams, Stairs, Site Art!)
+    this.mapGroup.add(
+      buildArchitecturalMap(map, theme, this.mats, this.assets, this.quality)
+    );
 
-    for (const b of map.boxes) {
-      const sx = b.max.x - b.min.x;
-      const sy = b.max.y - b.min.y;
-      const sz = b.max.z - b.min.z;
-      const repX = Math.max(1, Math.round(Math.max(sx, sz) / 3.2));
-      const repY = Math.max(1, Math.round(Math.max(sy, Math.min(sx, sz)) / 3.2));
-
-      const mat = this.mats.createSurfaceMaterial(
-        b.material,
-        b.color,
-        repX,
-        repY,
-        b.tag === 'floor'
-      );
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
-      mesh.position.set(
-        (b.min.x + b.max.x) / 2,
-        (b.min.y + b.max.y) / 2,
-        (b.min.z + b.max.z) / 2
-      );
-      mesh.receiveShadow = true;
-      mesh.castShadow = b.tag !== 'floor';
-      this.mapGroup.add(mesh);
-
-      if (b.tag === 'railing') {
-        const trim = new THREE.Mesh(
-          new THREE.BoxGeometry(sx + 0.05, 0.07, sz + 0.05),
-          accentTrimMat
-        );
-        trim.position.set(mesh.position.x, b.max.y + 0.015, mesh.position.z);
-        trim.receiveShadow = true;
-        this.mapGroup.add(trim);
-      } else if (b.tag === 'pillar') {
-        const band = new THREE.Mesh(
-          new THREE.BoxGeometry(sx + 0.03, 0.22, sz + 0.03),
-          accentTrimMat
-        );
-        band.position.set(mesh.position.x, b.min.y + 1.15, mesh.position.z);
-        this.mapGroup.add(band);
-      } else if (b.tag === 'crate' && this.assets.ammoBox && sy > 1.2) {
-        // Place a real 3D Poly Haven military ammo box detail prop atop tactical crates!
-        const ab = this.assets.ammoBox.clone();
-        ab.scale.setScalar(1.35);
-        ab.position.set(mesh.position.x, b.max.y, mesh.position.z);
-        ab.rotation.y = (mesh.position.x + mesh.position.z) * 0.7;
-        this.mapGroup.add(ab);
-      }
-    }
-
-    // 4. All Staircases — FULL 3D STEPS, NOSINGS & DUAL HANDRAILS FOR BOTH Z-AXIS AND X-AXIS STAIRS!
-    for (const s of map.stairs) {
-      const n = Math.max(4, s.steps);
-      const dy = (s.yEnd - s.yStart) / n;
-      const stepMat = this.mats.createSurfaceMaterial(
-        s.material,
-        s.color,
-        2,
-        1,
-        true
-      );
-      const noseMat =
-        s.material === 'steel_stairs' ? accentTrimMat : this.mats.anodizedSlate;
-
-      for (let i = 0; i < n; i++) {
-        const f0 = i / n;
-        const f1 = (i + 1) / n;
-        const topY = s.yStart + (i + 1) * dy;
-        const stepH = Math.max(0.18, dy * 1.35);
-
-        if (s.axis === 'z') {
-          const z0 =
-            s.ascendDir === 1
-              ? s.minZ + f0 * (s.maxZ - s.minZ)
-              : s.maxZ - f1 * (s.maxZ - s.minZ);
-          const z1 =
-            s.ascendDir === 1
-              ? s.minZ + f1 * (s.maxZ - s.minZ)
-              : s.maxZ - f0 * (s.maxZ - s.minZ);
-          const sw = s.maxX - s.minX;
-          const sd = Math.abs(z1 - z0);
-
-          const stepMesh = new THREE.Mesh(
-            new THREE.BoxGeometry(sw, stepH, sd + 0.04),
-            stepMat
-          );
-          stepMesh.position.set((s.minX + s.maxX) / 2, topY - stepH / 2, (z0 + z1) / 2);
-          stepMesh.castShadow = true;
-          stepMesh.receiveShadow = true;
-          this.mapGroup.add(stepMesh);
-
-          const nose = new THREE.Mesh(
-            new THREE.BoxGeometry(sw * 0.96, 0.028, 0.055),
-            noseMat
-          );
-          nose.position.set(
-            (s.minX + s.maxX) / 2,
-            topY + 0.006,
-            s.ascendDir === 1 ? Math.min(z0, z1) + 0.03 : Math.max(z0, z1) - 0.03
-          );
-          this.mapGroup.add(nose);
-        } else {
-          // X-Axis Grand Staircases!
-          const x0 =
-            s.ascendDir === 1
-              ? s.minX + f0 * (s.maxX - s.minX)
-              : s.maxX - f1 * (s.maxX - s.minX);
-          const x1 =
-            s.ascendDir === 1
-              ? s.minX + f1 * (s.maxX - s.minX)
-              : s.maxX - f0 * (s.maxX - s.minX);
-          const sd = Math.abs(x1 - x0);
-          const sw = s.maxZ - s.minZ;
-
-          const stepMesh = new THREE.Mesh(
-            new THREE.BoxGeometry(sd + 0.04, stepH, sw),
-            stepMat
-          );
-          stepMesh.position.set((x0 + x1) / 2, topY - stepH / 2, (s.minZ + s.maxZ) / 2);
-          stepMesh.castShadow = true;
-          stepMesh.receiveShadow = true;
-          this.mapGroup.add(stepMesh);
-
-          const nose = new THREE.Mesh(
-            new THREE.BoxGeometry(0.055, 0.028, sw * 0.96),
-            noseMat
-          );
-          nose.position.set(
-            s.ascendDir === 1 ? Math.min(x0, x1) + 0.03 : Math.max(x0, x1) - 0.03,
-            topY + 0.006,
-            (s.minZ + s.maxZ) / 2
-          );
-          this.mapGroup.add(nose);
-        }
-      }
-
-      // Sleek Handrails + Stanchion Posts for both Z and X stairs
-      if (s.axis === 'z') {
-        const lenZ = s.maxZ - s.minZ;
-        const riseY = s.yEnd - s.yStart;
-        const diagLen = Math.hypot(lenZ, riseY);
-        const slopeAngle = Math.atan2(riseY, lenZ) * (s.ascendDir === 1 ? -1 : 1);
-        for (const rx of [s.minX + 0.08, s.maxX - 0.08]) {
-          const rail = new THREE.Mesh(
-            new THREE.BoxGeometry(0.065, 0.065, diagLen),
-            this.mats.gunmetal
-          );
-          rail.position.set(rx, (s.yStart + s.yEnd) / 2 + 0.96, (s.minZ + s.maxZ) / 2);
-          rail.rotation.x = slopeAngle;
-          rail.castShadow = true;
-          this.mapGroup.add(rail);
-          for (let p = 0; p <= 3; p++) {
-            const frac = p / 3;
-            const pz = s.minZ + frac * lenZ;
-            const py = s.ascendDir === 1 ? s.yStart + frac * riseY : s.yEnd - frac * riseY;
-            const post = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.026, 0.026, 0.96, 6),
-              this.mats.anodizedDark
-            );
-            post.position.set(rx, py + 0.48, pz);
-            this.mapGroup.add(post);
-          }
-        }
-      } else {
-        const lenX = s.maxX - s.minX;
-        const riseY = s.yEnd - s.yStart;
-        const diagLen = Math.hypot(lenX, riseY);
-        const slopeAngle = Math.atan2(riseY, lenX) * (s.ascendDir === 1 ? 1 : -1);
-        for (const rz of [s.minZ + 0.08, s.maxZ - 0.08]) {
-          const rail = new THREE.Mesh(
-            new THREE.BoxGeometry(diagLen, 0.065, 0.065),
-            this.mats.gunmetal
-          );
-          rail.position.set((s.minX + s.maxX) / 2, (s.yStart + s.yEnd) / 2 + 0.96, rz);
-          rail.rotation.z = slopeAngle;
-          rail.castShadow = true;
-          this.mapGroup.add(rail);
-          for (let p = 0; p <= 3; p++) {
-            const frac = p / 3;
-            const px = s.minX + frac * lenX;
-            const py = s.ascendDir === 1 ? s.yStart + frac * riseY : s.yEnd - frac * riseY;
-            const post = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.026, 0.026, 0.96, 6),
-              this.mats.anodizedDark
-            );
-            post.position.set(px, py + 0.48, rz);
-            this.mapGroup.add(post);
-          }
-        }
-      }
-    }
-
-    // 5. Bombsite Floor Stencils
-    for (const site of map.bombsites) {
-      const sw = site.max.x - site.min.x;
-      const sd = site.max.z - site.min.z;
-      const decalTex = this.makeFloorDecalTexture(
-        `SITE ${site.id}`,
-        site.id === 'A' ? theme.accentPrimary : theme.accentSecondary
-      );
-      const plane = new THREE.Mesh(
-        new THREE.PlaneGeometry(sw, sd),
-        new THREE.MeshBasicMaterial({
-          map: decalTex,
-          transparent: true,
-          opacity: 0.78,
-          depthWrite: false,
-        })
-      );
-      plane.rotation.x = -Math.PI / 2;
-      plane.position.set(site.center.x, site.center.y + 0.03, site.center.z);
-      this.mapGroup.add(plane);
-    }
-
-    // 6. Map Accent Lights
+    // 4. Map Accent Lights
     for (const l of map.lights) {
       const pt = new THREE.PointLight(
         new THREE.Color(l.color),
-        l.intensity * 0.8,
+        l.intensity * 0.72,
         l.distance,
-        1.5
+        1.55
       );
       pt.position.set(l.pos.x, l.pos.y, l.pos.z);
       this.mapGroup.add(pt);
     }
 
-    // 7. Biome 3D Props (Trees, Sakura, Neon Billboards, Holo Beacons, Pools, Helipad, Archways!)
+    // 5. All 26 Detailed Biome Props, String Lights, Banners, Wayfinding Signs & Animated Water!
     if (map.props) {
       for (const prop of map.props) {
-        this.mapGroup.add(this.buildMapProp(prop));
+        this.mapGroup.add(buildDetailedMapProp(prop, theme, propCtx));
       }
     }
 
-    // 8. Shooting Range Wallbang Station Signage
+    // 6. Shooting Range Wallbang Station Signage
     if (map.id === 'shooting_range') {
       const labels: Array<{ x: number; text: string; color: string }> = [
         { x: -11.7, text: 'BETON 0%', color: '#94a3b8' },
@@ -1468,309 +1288,6 @@ export class DeadshiftRenderer {
         this.mapGroup.add(sign);
       }
     }
-  }
-
-  /** Builds a surrounding 360° Stylized Fortnite/Valorant 3D Horizon World outside the map perimeter! */
-  private buildHorizonVista(vista: VistaStyle, theme: MapTheme): THREE.Group {
-    const g = new THREE.Group();
-    if (vista === 'coast') {
-      const ocean = new THREE.Mesh(
-        new THREE.RingGeometry(25, 180, 48),
-        new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.2, metalness: 0.16 })
-      );
-      ocean.rotation.x = -Math.PI / 2;
-      ocean.position.y = -1.6;
-      g.add(ocean);
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2 + 0.3;
-        const dist = 54 + (i % 3) * 18;
-        const h = 14 + (i % 4) * 7;
-        const cliff = new THREE.Mesh(
-          new THREE.ConeGeometry(11 + (i % 3) * 4, h, 7),
-          new THREE.MeshStandardMaterial({
-            color: i % 2 === 0 ? 0x38a169 : 0xd6c7b2,
-            roughness: 0.85,
-            flatShading: true,
-          })
-        );
-        cliff.position.set(Math.cos(a) * dist, h * 0.36 - 2, Math.sin(a) * dist);
-        g.add(cliff);
-      }
-    } else if (vista === 'cyber_city') {
-      for (let i = 0; i < 22; i++) {
-        const a = (i / 22) * Math.PI * 2;
-        const dist = 42 + (i % 3) * 16;
-        const h = 24 + (i % 5) * 11;
-        const w = 7 + (i % 3) * 3;
-        const tower = new THREE.Mesh(
-          new THREE.BoxGeometry(w, h, w),
-          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.65 })
-        );
-        tower.position.set(Math.cos(a) * dist, h * 0.4 - 4, Math.sin(a) * dist);
-        g.add(tower);
-        const neonCol = i % 2 === 0 ? 0x06b6d4 : 0xec4899;
-        const strip = new THREE.Mesh(
-          new THREE.BoxGeometry(w + 0.25, 0.9, w + 0.25),
-          new THREE.MeshBasicMaterial({ color: neonCol })
-        );
-        strip.position.set(tower.position.x, tower.position.y + h * 0.36, tower.position.z);
-        g.add(strip);
-      }
-    } else if (vista === 'alpine') {
-      const snowField = new THREE.Mesh(
-        new THREE.RingGeometry(25, 180, 40),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 })
-      );
-      snowField.rotation.x = -Math.PI / 2;
-      snowField.position.y = -1.2;
-      g.add(snowField);
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2;
-        const dist = 52 + (i % 3) * 18;
-        const h = 26 + (i % 4) * 12;
-        const mtn = new THREE.Mesh(
-          new THREE.ConeGeometry(16 + (i % 3) * 5, h, 6),
-          new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.82, flatShading: true })
-        );
-        mtn.position.set(Math.cos(a) * dist, h * 0.42 - 2, Math.sin(a) * dist);
-        g.add(mtn);
-      }
-    } else if (vista === 'desert_oasis') {
-      const dunes = new THREE.Mesh(
-        new THREE.RingGeometry(25, 180, 40),
-        new THREE.MeshStandardMaterial({ color: 0xe4be86, roughness: 0.88 })
-      );
-      dunes.rotation.x = -Math.PI / 2;
-      dunes.position.y = -1.0;
-      g.add(dunes);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + 0.4;
-        const dist = 58 + (i % 2) * 22;
-        const h = 18 + (i % 3) * 8;
-        const pyr = new THREE.Mesh(
-          new THREE.ConeGeometry(15, h, 4),
-          new THREE.MeshStandardMaterial({ color: 0xd9a05b, roughness: 0.8, flatShading: true })
-        );
-        pyr.position.set(Math.cos(a) * dist, h * 0.45 - 1.5, Math.sin(a) * dist);
-        pyr.rotation.y = Math.PI / 4;
-        g.add(pyr);
-      }
-    } else if (vista === 'skyline') {
-      // Fluffy sea of clouds below the 420m penthouse + distant skyscraper spires!
-      for (let i = 0; i < 28; i++) {
-        const a = (i / 28) * Math.PI * 2;
-        const dist = 34 + (i % 4) * 16;
-        const puff = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(9 + (i % 3) * 4, 1),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 })
-        );
-        puff.scale.set(1.5, 0.48, 1.5);
-        puff.position.set(Math.cos(a) * dist, -4.5 - (i % 3) * 1.5, Math.sin(a) * dist);
-        g.add(puff);
-      }
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2 + 0.2;
-        const dist = 62 + (i % 2) * 18;
-        const h = 38 + (i % 3) * 14;
-        const spire = new THREE.Mesh(
-          new THREE.BoxGeometry(8, h, 8),
-          new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.75 })
-        );
-        spire.position.set(Math.cos(a) * dist, h * 0.22 - 10, Math.sin(a) * dist);
-        g.add(spire);
-      }
-    } else {
-      const ground = new THREE.Mesh(
-        new THREE.RingGeometry(25, 180, 36),
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color(theme.hemiGround),
-          roughness: 0.9,
-        })
-      );
-      ground.rotation.x = -Math.PI / 2;
-      ground.position.y = -0.8;
-      g.add(ground);
-    }
-    return g;
-  }
-
-  /** Builds vibrant Fortnite/Valorant 3D architectural & botanical props (visual-only, zero hitbox snag!) */
-  private buildMapProp(prop: MapProp): THREE.Object3D {
-    const g = new THREE.Group();
-    const sc = prop.scale ?? 1;
-    g.position.set(prop.pos.x, prop.pos.y, prop.pos.z);
-    if (prop.rotY) g.rotation.y = prop.rotY;
-    g.scale.setScalar(sc);
-
-    if (prop.kind === 'palm_tree') {
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 });
-      const leafMat = new THREE.MeshStandardMaterial({
-        color: 0x16a34a,
-        roughness: 0.65,
-        side: THREE.DoubleSide,
-      });
-      for (let i = 0; i < 6; i++) {
-        const seg = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.18 - i * 0.015, 0.21 - i * 0.015, 0.78, 8),
-          trunkMat
-        );
-        seg.position.set(Math.sin(i * 0.22) * 0.22, 0.38 + i * 0.72, 0);
-        seg.rotation.z = -0.06 * i;
-        seg.castShadow = true;
-        g.add(seg);
-      }
-      for (let f = 0; f < 7; f++) {
-        const a = (f / 7) * Math.PI * 2;
-        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.2, 5), leafMat);
-        frond.scale.set(1, 1, 0.22);
-        frond.position.set(0.3 + Math.cos(a) * 0.85, 4.55, Math.sin(a) * 0.85);
-        frond.rotation.y = -a;
-        frond.rotation.z = -1.12;
-        frond.castShadow = true;
-        g.add(frond);
-      }
-    } else if (prop.kind === 'sakura_tree') {
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.28, 2.4, 8),
-        new THREE.MeshStandardMaterial({ color: 0x4a3525, roughness: 0.88 })
-      );
-      trunk.position.y = 1.2;
-      trunk.castShadow = true;
-      g.add(trunk);
-      const blossomMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.75 });
-      for (const [bx, by, bz, br] of [
-        [0, 3.1, 0, 1.35],
-        [-0.85, 2.8, 0.4, 0.95],
-        [0.85, 2.85, -0.35, 1.0],
-        [0.2, 3.55, 0.65, 0.9],
-      ]) {
-        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 1), blossomMat);
-        crown.position.set(bx, by, bz);
-        crown.castShadow = true;
-        g.add(crown);
-      }
-    } else if (prop.kind === 'pine_tree') {
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.26, 1.6, 8),
-        new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 })
-      );
-      trunk.position.y = 0.8;
-      g.add(trunk);
-      for (let i = 0; i < 3; i++) {
-        const cone = new THREE.Mesh(
-          new THREE.ConeGeometry(1.45 - i * 0.32, 1.9, 8),
-          new THREE.MeshStandardMaterial({ color: i === 2 ? 0xe2e8f0 : 0x0f766e, roughness: 0.8 })
-        );
-        cone.position.y = 2.0 + i * 1.15;
-        cone.castShadow = true;
-        g.add(cone);
-      }
-    } else if (prop.kind === 'neon_billboard') {
-      const c1 = new THREE.Color(prop.color ?? '#06b6d4');
-      const tex = this.makeSignTexture(prop.label ?? 'NEO // 04', prop.color ?? '#06b6d4');
-      const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(5.2, 1.6, 0.16),
-        this.mats.anodizedDark
-      );
-      const face = new THREE.Mesh(
-        new THREE.PlaneGeometry(4.9, 1.35),
-        new THREE.MeshBasicMaterial({ map: tex })
-      );
-      face.position.z = 0.1;
-      const glowBar = new THREE.Mesh(
-        new THREE.BoxGeometry(5.3, 0.08, 0.22),
-        new THREE.MeshBasicMaterial({ color: c1 })
-      );
-      glowBar.position.y = 0.84;
-      g.add(frame, face, glowBar);
-    } else if (prop.kind === 'holo_beacon') {
-      const col = new THREE.Color(prop.color ?? '#f59e0b');
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(1.35, 1.5, 32),
-        new THREE.MeshBasicMaterial({
-          color: col,
-          transparent: true,
-          opacity: 0.8,
-          side: THREE.DoubleSide,
-        })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.05;
-      const beam = this.createVolumetricCone(1.1, 4.8, col.getHex(), 0.06);
-      beam.position.y = 2.4;
-      const badgeTex = this.makeSignTexture(`SITE ${prop.label ?? 'A'}`, prop.color ?? '#f59e0b');
-      const badge = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.5, 0.42),
-        new THREE.MeshBasicMaterial({
-          map: badgeTex,
-          transparent: true,
-          side: THREE.DoubleSide,
-        })
-      );
-      badge.position.y = 3.5;
-      g.add(ring, beam, badge);
-    } else if (prop.kind === 'archway') {
-      const archMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(prop.color ?? '#d97706'),
-        roughness: 0.52,
-        metalness: 0.25,
-      });
-      for (const px of [-2.2, 2.2]) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.1, 0.65), archMat);
-        col.position.set(px, 2.05, 0);
-        col.castShadow = true;
-        g.add(col);
-      }
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.68, 0.85), archMat);
-      lintel.position.y = 4.25;
-      lintel.castShadow = true;
-      g.add(lintel);
-    } else if (prop.kind === 'water_pool') {
-      const sz = prop.size ?? { x: 3, y: 0.08, z: 3 };
-      const water = new THREE.Mesh(
-        new THREE.BoxGeometry(sz.x, sz.y, sz.z),
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color(prop.color ?? '#06b6d4'),
-          emissive: new THREE.Color(prop.color ?? '#06b6d4'),
-          emissiveIntensity: 0.25,
-          roughness: 0.1,
-          metalness: 0.2,
-        })
-      );
-      g.add(water);
-    } else if (prop.kind === 'helipad') {
-      const tex = this.makeFloorDecalTexture('H', prop.color ?? '#eab308');
-      const pad = new THREE.Mesh(
-        new THREE.CircleGeometry(4.4, 36),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, depthWrite: false })
-      );
-      pad.rotation.x = -Math.PI / 2;
-      g.add(pad);
-    } else if (prop.kind === 'awning') {
-      const canopy = new THREE.Mesh(
-        new THREE.BoxGeometry(3.4, 0.12, 1.45),
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color(prop.color ?? '#2563eb'),
-          roughness: 0.75,
-        })
-      );
-      canopy.rotation.x = 0.24;
-      canopy.castShadow = true;
-      g.add(canopy);
-    } else if (prop.kind === 'radar_dish') {
-      const dish = new THREE.Mesh(
-        new THREE.SphereGeometry(2.1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color(prop.color ?? '#f8fafc'),
-          roughness: 0.4,
-          metalness: 0.35,
-          side: THREE.DoubleSide,
-        })
-      );
-      dish.rotation.x = -0.65;
-      g.add(dish);
-    }
-    return g;
   }
 
   private createVolumetricCone(
@@ -2899,6 +2416,17 @@ export class DeadshiftRenderer {
     this.chromaticPulse = Math.max(0, this.chromaticPulse - dt * 2.4);
     for (const skyMat of this.activeSkyMaterials) {
       skyMat.uniforms.uTime.value = nowSec;
+    }
+    for (const wMat of this.menuWaterMaterials) {
+      wMat.uniforms.uTime.value = nowSec;
+    }
+    if (!this.inMenuStage) {
+      for (const wMat of this.activeWaterMaterials) {
+        wMat.uniforms.uTime.value = nowSec;
+      }
+      for (const anim of this.activeMapAnimations) {
+        anim.update(nowSec, dt);
+      }
     }
     if (this.gradePass) {
       this.gradePass.uniforms.uTime.value = nowSec;

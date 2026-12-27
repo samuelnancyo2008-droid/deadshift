@@ -42,17 +42,17 @@ function box(
   };
 }
 
-const CONCRETE_WALL = '#9aa4b2';
-const CONCRETE_DARK = '#7c8694';
-const CONCRETE_FLOOR = '#8c96a4';
-const CONCRETE_SLAB = '#adb6c2';
-const CONCRETE_PILLAR = '#b6bfcb';
-const GRAVEL_YARD = '#757e8a';
-const WOOD_CRATE = '#b48756';
-const METAL_PLATE = '#7c8ea0';
-const DRYWALL_PANEL = '#cfd4dc';
-const CONTAINER_RUST = '#d96b43';
-const CONTAINER_NAVY = '#2563eb';
+const CONCRETE_WALL = '#6f7b8a';
+const CONCRETE_DARK = '#475261';
+const CONCRETE_FLOOR = '#636e7c';
+const CONCRETE_SLAB = '#7e8997';
+const CONCRETE_PILLAR = '#8793a3';
+const GRAVEL_YARD = '#596370';
+const WOOD_CRATE = '#9c6f42';
+const METAL_PLATE = '#5c6f82';
+const DRYWALL_PANEL = '#a4aebc';
+const CONTAINER_RUST = '#c85a32';
+const CONTAINER_NAVY = '#1d4ed8';
 
 /**
  * WERK 04 — Abandoned multi-story concrete building on a deserted industrial complex.
@@ -545,28 +545,54 @@ export function createWerk04Map(): MapDefinition {
     subtitle: 'Golden-Hour Industriekomplex · 2 Etagen · 4 Treppen · Offenes Atrium',
     biomeLabel: 'GOLDEN-HOUR INDUSTRIE',
     theme: {
-      skyZenith: '#1d4ed8',
-      skyHorizon: '#fb923c',
-      skyGround: '#fed7aa',
-      sunColor: '#ffedd5',
-      sunDir: { x: 0.55, y: 0.62, z: 0.56 },
-      sunIntensity: 2.95,
-      hemiSky: '#93c5fd',
-      hemiGround: '#b49b82',
-      hemiIntensity: 1.48,
-      bounceColor: '#fdba74',
-      bounceIntensity: 0.78,
-      fogColor: '#eab38f',
-      fogDensity: 0.0022,
+      skyZenith: '#1e3a8a',
+      skyHorizon: '#f97316',
+      skyGround: '#fdba74',
+      sunColor: '#ffe4c4',
+      sunDir: { x: 0.62, y: 0.52, z: 0.58 },
+      sunIntensity: 3.1,
+      hemiSky: '#7dd3fc',
+      hemiGround: '#3d332c',
+      hemiIntensity: 1.35,
+      bounceColor: '#fb923c',
+      bounceIntensity: 0.68,
+      fogColor: '#c98962',
+      fogDensity: 0.0024,
       cloudColor: '#ffedd5',
       cloudCoverage: 0.44,
       vista: 'golden_industrial',
       accentPrimary: '#f97316',
       accentSecondary: '#38bdf8',
+      archStyle: 'industrial_ruhr',
+      plinthColor: '#252c36',
+      trimColor: '#3e4856',
+      soffitColor: '#1f2630',
+      shadowColor: '#243044',
+      wallSurface: 'industrial_formwork',
+      floorSurface: 'concrete_floor',
     },
     props: [
       { kind: 'holo_beacon', pos: { x: -9.6, y: 4.4, z: -2.2 }, color: '#f97316', label: 'A' },
       { kind: 'holo_beacon', pos: { x: 8.2, y: 0, z: -11.2 }, color: '#38bdf8', label: 'B' },
+      // Overhead industrial bridge crane spanning the open concrete Atrium!
+      { kind: 'gantry_crane', pos: { x: 0, y: 8.15, z: -0.5 }, size: { x: 11.4, y: 1, z: 1 }, color: '#eab308' },
+      // Industrial overhead HVAC ducts & color-coded steam pipe clusters
+      { kind: 'vent_duct', pos: { x: -9.5, y: 8.1, z: -6.0 }, size: { x: 7.5, y: 0.65, z: 0.85 } },
+      { kind: 'vent_duct', pos: { x: 9.0, y: 3.55, z: -11.0 }, size: { x: 0.85, y: 0.55, z: 9.0 } },
+      { kind: 'pipe_cluster', pos: { x: 0, y: 3.65, z: 12.1 }, size: { x: 9.0, y: 1, z: 1 }, color: '#ea580c' },
+      { kind: 'pipe_cluster', pos: { x: 13.1, y: 3.55, z: -3.0 }, rotY: Math.PI / 2, size: { x: 9.5, y: 1, z: 1 }, color: '#0284c7' },
+      // Industrial barrel stacks & wall-mounted AC units in outer courtyards
+      { kind: 'barrel_stack', pos: { x: -20.6, y: 0, z: 19.8 }, color: '#c85a32', secondaryColor: '#1d4ed8' },
+      { kind: 'barrel_stack', pos: { x: 22.4, y: 0, z: 17.5 }, color: '#eab308', secondaryColor: '#334155' },
+      { kind: 'barrel_stack', pos: { x: 22.2, y: 0, z: -19.5 }, color: '#1d4ed8', secondaryColor: '#c85a32' },
+      { kind: 'ac_unit', pos: { x: -9.5, y: 0, z: 13.7 }, rotY: 0 },
+      { kind: 'ac_unit', pos: { x: 14.7, y: 0, z: 1.5 }, rotY: Math.PI / 2 },
+      // Crisp Valorant Industrial Wayfinding Wall Murals
+      { kind: 'wall_sign', pos: { x: -9.5, y: 2.8, z: 13.3 }, label: '◄ SEKTOR A (1. OG)', color: '#f97316' },
+      { kind: 'wall_sign', pos: { x: 6.8, y: 2.8, z: 13.3 }, label: 'SEKTOR B ►', color: '#38bdf8' },
+      { kind: 'wall_sign', pos: { x: -2.0, y: 2.8, z: -17.5 }, rotY: Math.PI, label: 'WERK 04 // NORD', color: '#fbbf24' },
+      { kind: 'banner_flag', pos: { x: -16.8, y: 7.4, z: 12.5 }, color: '#f97316', secondaryColor: '#1e293b' },
+      { kind: 'banner_flag', pos: { x: 11.2, y: 7.4, z: 12.5 }, color: '#38bdf8', secondaryColor: '#1e293b' },
     ],
     bounds: { minX: -22.5, maxX: 24.5, minZ: -24.5, maxZ: 24.5 },
     boxes,
@@ -747,25 +773,41 @@ export function createShootingRangeMap(): MapDefinition {
     subtitle: 'Sonniger Taktik-Schießstand · Live-Gunsmith · Wallbang-Station (10m / 25m / 45m)',
     biomeLabel: 'TAKTIK-ARENA',
     theme: {
-      skyZenith: '#0284c7',
+      skyZenith: '#0369a1',
       skyHorizon: '#7dd3fc',
-      skyGround: '#e0f2fe',
-      sunColor: '#fff7ed',
-      sunDir: { x: 0.45, y: 0.8, z: 0.4 },
-      sunIntensity: 3.0,
-      hemiSky: '#bae6fd',
-      hemiGround: '#cbd5e1',
-      hemiIntensity: 1.5,
-      bounceColor: '#fde68a',
-      bounceIntensity: 0.72,
-      fogColor: '#bae6fd',
+      skyGround: '#bae6fd',
+      sunColor: '#fff5e0',
+      sunDir: { x: 0.48, y: 0.74, z: 0.46 },
+      sunIntensity: 3.05,
+      hemiSky: '#93c5fd',
+      hemiGround: '#475569',
+      hemiIntensity: 1.35,
+      bounceColor: '#fcd34d',
+      bounceIntensity: 0.62,
+      fogColor: '#9ddafb',
       fogDensity: 0.0018,
       cloudColor: '#ffffff',
       cloudCoverage: 0.42,
       vista: 'coast',
       accentPrimary: '#f59e0b',
       accentSecondary: '#38bdf8',
+      archStyle: 'tactical_range',
+      plinthColor: '#25303f',
+      trimColor: '#475569',
+      soffitColor: '#1e293b',
+      shadowColor: '#2b3e58',
+      wallSurface: 'industrial_formwork',
+      floorSurface: 'concrete_floor',
     },
+    props: [
+      { kind: 'wall_sign', pos: { x: 3.5, y: 4.3, z: -3.2 }, label: 'TESTBAHN 04 // LIVE', color: '#f59e0b' },
+      { kind: 'wall_sign', pos: { x: -7.5, y: 4.3, z: -3.2 }, label: 'WALLBANG-STATION', color: '#38bdf8' },
+      { kind: 'gantry_crane', pos: { x: 0, y: 4.7, z: -10.5 }, size: { x: 29.0, y: 0.8, z: 0.8 }, color: '#f59e0b' },
+      { kind: 'barrel_stack', pos: { x: -13.6, y: 0, z: 4.2 }, color: '#ea580c', secondaryColor: '#1d4ed8' },
+      { kind: 'ac_unit', pos: { x: 13.8, y: 0, z: 6.2 }, rotY: -Math.PI / 2 },
+      { kind: 'cypress_tree', pos: { x: -17.5, y: 0, z: -22 }, scale: 1.3 },
+      { kind: 'cypress_tree', pos: { x: 17.5, y: 0, z: -28 }, scale: 1.4 },
+    ],
     bounds: { minX: -15.5, maxX: 15.5, minZ: -50.5, maxZ: 10.5 },
     boxes,
     stairs,

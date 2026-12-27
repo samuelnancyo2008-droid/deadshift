@@ -26,6 +26,30 @@ export type VistaStyle =
   | 'skyline'
   | 'golden_industrial';
 
+export type MapArchStyle =
+  | 'mediterranean'
+  | 'cyber_tokyo'
+  | 'arctic_tech'
+  | 'desert_citadel'
+  | 'luxury_penthouse'
+  | 'industrial_ruhr'
+  | 'tactical_range';
+
+export type SurfaceMaterialStyle =
+  | 'concrete_floor'
+  | 'ashlar_stone'
+  | 'cobble_plaza'
+  | 'cyber_panel'
+  | 'wet_asphalt'
+  | 'arctic_cladding'
+  | 'glacier_snow'
+  | 'desert_masonry'
+  | 'mosaic_tile'
+  | 'veined_marble'
+  | 'zen_turf'
+  | 'industrial_formwork'
+  | 'container_corrugated';
+
 export interface MapTheme {
   skyZenith: string;
   skyHorizon: string;
@@ -45,13 +69,22 @@ export interface MapTheme {
   vista: VistaStyle;
   accentPrimary: string;
   accentSecondary: string;
+  archStyle?: MapArchStyle;
+  plinthColor?: string;
+  trimColor?: string;
+  soffitColor?: string;
+  shadowColor?: string;
+  wallSurface?: SurfaceMaterialStyle;
+  floorSurface?: SurfaceMaterialStyle;
 }
 
 export type MapPropKind =
   | 'palm_tree'
   | 'pine_tree'
   | 'sakura_tree'
+  | 'cypress_tree'
   | 'neon_billboard'
+  | 'neon_vertical'
   | 'holo_beacon'
   | 'archway'
   | 'water_pool'
@@ -59,11 +92,26 @@ export type MapPropKind =
   | 'cargo_crate'
   | 'ammo_stack'
   | 'awning'
-  | 'radar_dish';
+  | 'radar_dish'
+  | 'string_lights'
+  | 'banner_flag'
+  | 'lantern_string'
+  | 'ac_unit'
+  | 'vending_machine'
+  | 'cryo_tank'
+  | 'gantry_crane'
+  | 'vent_duct'
+  | 'pipe_cluster'
+  | 'marble_planter'
+  | 'glass_pergola'
+  | 'market_stall'
+  | 'wall_sign'
+  | 'barrel_stack';
 
 export interface MapProp {
   kind: MapPropKind;
   pos: Vec3;
+  endPos?: Vec3;
   rotY?: number;
   scale?: number;
   color?: string;
@@ -425,6 +473,10 @@ export interface MapBox {
   material: SurfaceMaterial;
   color: string;
   visualOnly?: boolean;
+  /** Optional rich Stylized-PBR texture override (Valorant Environment Art System) */
+  style?: SurfaceMaterialStyle;
+  /** Marks cover crates as iconic glowing Valorant Radianite/Energy tactical cover */
+  isRadianite?: boolean;
   /** Optional thin-cover penetration override */
   penetrationMultiplier?: number;
   /** Tag for client visual decoration */
