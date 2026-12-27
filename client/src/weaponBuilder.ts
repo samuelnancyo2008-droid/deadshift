@@ -44,6 +44,7 @@ export interface BuiltWeaponModel {
   leftHandBasePos: THREE.Vector3;
   leftHandBaseRot: THREE.Euler;
   rightHandGroup: THREE.Group | null;
+  triggerFingerGroup?: THREE.Group | null;
 }
 
 /**
@@ -1188,47 +1189,47 @@ export function buildDetailedWeapon(params: {
       opticCenterY = topRailY + 0.02;
     }
   } else if (att.optic === 'red_dot') {
-    // CNC Machined EOTech EXPS3 Holographic Sight (100% open air center window!)
+    // Ultra-Thin CNC Machined EOTech EXPS3 / Aimpoint Holographic Sight (razor-thin bezel + clear optical glass!)
     const oz = (opticMountZ ?? (isPistol ? -0.015 : isRevolver ? -0.01 : 0.01)) - hostOffZ;
     const baseY = topRailY - hostOffY;
-    // Lower QD Picatinny mount & forward battery housing
+    // Slim QD Picatinny riser & forward CR123 battery compartment
     addBeveledExtrude(
       opticHost,
       [
-        [oz - 0.048, baseY + 0.017],
-        [oz + 0.042, baseY + 0.017],
-        [oz + 0.046, baseY],
-        [oz - 0.044, baseY],
+        [oz - 0.042, baseY + 0.014],
+        [oz + 0.032, baseY + 0.014],
+        [oz + 0.036, baseY],
+        [oz - 0.038, baseY],
       ],
-      0.036,
-      0.003,
+      0.031,
+      0.0022,
       mats.parkerizedSteel
     );
     addLatheZ(
       opticHost,
       [
-        [0.011, oz - 0.046],
-        [0.012, oz - 0.042],
-        [0.012, oz - 0.01],
+        [0.009, oz - 0.041],
+        [0.01, oz - 0.037],
+        [0.01, oz - 0.012],
       ],
       0,
-      baseY + 0.014,
+      baseY + 0.012,
       mats.anodizedSlate,
       16
     );
-    // Swept beveled outer aluminum protective hood (100% open air center window!)
-    const hY = baseY + 0.039;
-    for (const sx of [-0.024, 0.024]) {
+    // Razor-thin anodized side stanchions & curved top guard (unobstructed wide peripheral window!)
+    const hY = baseY + 0.037;
+    for (const sx of [-0.0225, 0.0225]) {
       addBeveledExtrude(
         opticHost,
         [
-          [oz - 0.018, hY + 0.022],
-          [oz + 0.028, hY + 0.022],
-          [oz + 0.034, hY - 0.022],
-          [oz - 0.024, hY - 0.022],
+          [oz - 0.014, hY + 0.02],
+          [oz + 0.018, hY + 0.02],
+          [oz + 0.022, hY - 0.021],
+          [oz - 0.018, hY - 0.021],
         ],
-        0.0042,
-        0.0012,
+        0.0024,
+        0.0006,
         mats.parkerizedSteel,
         sx
       );
@@ -1236,26 +1237,36 @@ export function buildDetailedWeapon(params: {
     addBeveledExtrude(
       opticHost,
       [
-        [oz - 0.018, hY + 0.025],
-        [oz + 0.028, hY + 0.025],
-        [oz + 0.028, hY + 0.02],
-        [oz - 0.018, hY + 0.02],
+        [oz - 0.014, hY + 0.0225],
+        [oz + 0.018, hY + 0.0225],
+        [oz + 0.018, hY + 0.0195],
+        [oz - 0.014, hY + 0.0195],
       ],
-      0.048,
-      0.0015,
+      0.047,
+      0.0007,
       mats.parkerizedSteel
     );
-    // Subtle rim lens tint + crisp crimson holographic reticle
-    const glassRim = new THREE.Mesh(
-      new THREE.RingGeometry(0.0175, 0.0205, 24),
+    // Realistic thin anti-reflective multi-coated optic lens + crisp 2-MOA crimson holographic reticle!
+    const lensPane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.041, 0.038),
       mats.scopeGlass
     );
-    glassRim.position.set(0, hY, oz + 0.006);
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0013, 8, 8), mats.opticGlowRed);
-    dot.position.set(0, hY, oz + 0.007);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.0082, 0.0093, 24), mats.opticGlowRed);
-    ring.position.set(0, hY, oz + 0.007);
-    opticHost.add(glassRim, dot, ring);
+    lensPane.position.set(0, hY, oz + 0.002);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0011, 8, 8), mats.opticGlowRed);
+    dot.position.set(0, hY, oz + 0.004);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.0076, 0.0085, 28), mats.opticGlowRed);
+    ring.position.set(0, hY, oz + 0.004);
+    for (const [tx, ty, tw, th] of [
+      [0, 0.0102, 0.0009, 0.0032],
+      [0, -0.0102, 0.0009, 0.0032],
+      [-0.0102, 0, 0.0032, 0.0009],
+      [0.0102, 0, 0.0032, 0.0009],
+    ]) {
+      const tick = new THREE.Mesh(new THREE.PlaneGeometry(tw, th), mats.opticGlowRed);
+      tick.position.set(tx, hY + ty, oz + 0.004);
+      opticHost.add(tick);
+    }
+    opticHost.add(lensPane, dot, ring);
     opticCenterY = hY + hostOffY;
   } else {
     // True Smooth Parabolic Hollow LPVO / Precision Sniper Scope (24-segment Lathe outer + matte inner bore!)
@@ -1614,6 +1625,15 @@ export function buildDetailedWeapon(params: {
     );
     peqGrp.add(cable);
     root.add(peqGrp);
+
+    // Subtle Real-Steel Stamped Fire-Selector & Serial Engraving Plaque on Left Receiver Face!
+    const engrave = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.068, 0.017),
+      mats.gunEngravingMat
+    );
+    engrave.rotation.y = -Math.PI / 2;
+    engrave.position.set(-0.0225, barrelY - 0.022, gripZ - 0.045);
+    root.add(engrave);
   }
 
   // ===========================================================================
@@ -1622,6 +1642,7 @@ export function buildDetailedWeapon(params: {
   let handsGroup: THREE.Group | null = null;
   let leftHandGroup: THREE.Group | null = null;
   let rightHandGroup: THREE.Group | null = null;
+  let triggerFingerGroup: THREE.Group | null = null;
   let leftHandBasePos = new THREE.Vector3();
   let leftHandBaseRot = new THREE.Euler();
   if (includeHands) {
@@ -1643,6 +1664,7 @@ export function buildDetailedWeapon(params: {
     handsGroup = builtHands.group;
     leftHandGroup = builtHands.leftHand;
     rightHandGroup = builtHands.rightHand;
+    triggerFingerGroup = builtHands.triggerFinger;
     leftHandBasePos = leftHandGroup.position.clone();
     leftHandBaseRot = leftHandGroup.rotation.clone();
     root.add(handsGroup);
@@ -1668,6 +1690,7 @@ export function buildDetailedWeapon(params: {
     leftHandBasePos,
     leftHandBaseRot,
     rightHandGroup,
+    triggerFingerGroup,
   };
 }
 
@@ -1686,7 +1709,12 @@ function buildRealisticFirstPersonHands(params: {
   gripZ: number;
   supportZ: number;
   supportY: number;
-}): { group: THREE.Group; leftHand: THREE.Group; rightHand: THREE.Group } {
+}): {
+  group: THREE.Group;
+  leftHand: THREE.Group;
+  rightHand: THREE.Group;
+  triggerFinger: THREE.Group;
+} {
   const { mats, team, isPistol, gripZ, supportZ, supportY } = params;
   const g = new THREE.Group();
   const sleeveMat = team === 'attack' ? mats.sleeveMultiCamAttack : mats.sleeveMultiCamDefense;
@@ -1702,7 +1730,7 @@ function buildRealisticFirstPersonHands(params: {
     rad: number,
     rot1: [number, number, number],
     curl2: number
-  ) => {
+  ): THREE.Group => {
     const base = new THREE.Group();
     base.position.set(x, y, z);
     base.rotation.set(rot1[0], rot1[1], rot1[2]);
@@ -1726,6 +1754,7 @@ function buildRealisticFirstPersonHands(params: {
     mid.add(ph2);
     base.add(mid);
     parent.add(base);
+    return base;
   };
 
   // Helper: orient any cylinder/lathe mesh cleanly along exact 3D wrist -> elbow vector
@@ -1768,8 +1797,18 @@ function buildRealisticFirstPersonHands(params: {
   }
   rHand.add(rPalm, rKnuckle);
 
-  // Trigger Index Finger + 3 Wrapped Grip Fingers + Thumb
-  addFinger(rHand, 0.01, 0.026, -0.016, 0.03, 0.02, 0.007, [0.04, 0.28, 0], 0.72);
+  // Trigger Index Finger (animated on shot!) + 3 Wrapped Grip Fingers + Thumb
+  const triggerFinger = addFinger(
+    rHand,
+    0.01,
+    0.026,
+    -0.016,
+    0.03,
+    0.02,
+    0.007,
+    [0.04, 0.28, 0],
+    0.72
+  );
   addFinger(rHand, 0.01, 0.003, -0.01, 0.024, 0.019, 0.0072, [0.12, 1.38, 0], 1.12);
   addFinger(rHand, 0.009, -0.013, -0.007, 0.023, 0.018, 0.007, [0.14, 1.42, 0], 1.12);
   addFinger(rHand, 0.008, -0.028, -0.004, 0.02, 0.016, 0.0065, [0.16, 1.45, 0], 1.12);
@@ -1835,51 +1874,54 @@ function buildRealisticFirstPersonHands(params: {
   );
   orientAlong(lSkinWrist, lWristStart, lElbowEnd, 0.18);
 
-  // 3. GARMIN / SUUNTO TACTICAL MILITARY GPS WRISTWATCH + PARACORD BRACELET (Player-facing dorsal wrist!)
+  // 3. GARMIN / SUUNTO TACTICAL MILITARY GPS WRISTWATCH + PARACORD BRACELET (EXACT Dorsal Wrist Alignment Facing Eye!)
   const watchAnchor = new THREE.Group();
   orientAlong(watchAnchor, lWristStart, lElbowEnd, 0.165);
-  // Matte nylon NATO strap wrapping cleanly around the wrist
+  // Matte nylon NATO strap wrapping seamlessly around the tanned wrist
   const watchStrap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 0.025, 16),
+    new THREE.CylinderGeometry(0.0355, 0.0355, 0.024, 16),
     mats.rubberMatte
   );
   watchAnchor.add(watchStrap);
-  // Machined 44mm Titanium Bezel + Glowing Digital GPS Dial facing directly up toward the player's eye!
+
+  // Place watch directly in lHand space on the exact dorsal upper wrist normal pointing toward player's eyes!
+  const wristCenter = lWristStart.clone().lerp(lElbowEnd, 0.165);
+  const toEyeDir = new THREE.Vector3(-0.08, 0.76, 0.64).normalize();
   const watchCaseGrp = new THREE.Group();
-  watchCaseGrp.position.set(-0.005, -0.002, 0.034);
-  watchCaseGrp.rotation.set(-0.18, -0.16, 0.08);
+  watchCaseGrp.position.copy(wristCenter).addScaledVector(toEyeDir, 0.0335);
+  watchCaseGrp.lookAt(watchCaseGrp.position.clone().add(toEyeDir));
   const bezel = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.023, 0.0245, 0.011, 18),
+    new THREE.CylinderGeometry(0.0225, 0.024, 0.01, 20),
     mats.anodizedDark
   );
   bezel.rotation.x = Math.PI / 2;
   const innerRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.0205, 0.002, 6, 18),
+    new THREE.TorusGeometry(0.0198, 0.002, 6, 20),
     mats.parkerizedSteel
   );
-  innerRing.position.z = 0.0052;
-  const dialFace = new THREE.Mesh(new THREE.CircleGeometry(0.0195, 18), mats.watchFaceMat);
-  dialFace.position.z = 0.0058;
-  const crownBtn = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.007, 0.005), mats.brushedSteel);
-  crownBtn.position.set(0.024, 0.004, 0);
-  const crownBtn2 = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.006, 0.005), mats.anodizedDark);
-  crownBtn2.position.set(0.024, -0.007, 0);
+  innerRing.position.z = 0.0048;
+  const dialFace = new THREE.Mesh(new THREE.CircleGeometry(0.0188, 20), mats.watchFaceMat);
+  dialFace.position.z = 0.0054;
+  const crownBtn = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.0065, 0.005), mats.brushedSteel);
+  crownBtn.position.set(0.023, 0.004, 0);
+  const crownBtn2 = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.0055, 0.005), mats.anodizedDark);
+  crownBtn2.position.set(0.023, -0.0065, 0);
   watchCaseGrp.add(bezel, innerRing, dialFace, crownBtn, crownBtn2);
-  watchAnchor.add(watchCaseGrp);
+  lHand.add(watchCaseGrp);
 
-  // Braided Paracord Survival Bracelet + Rolled MultiCam Cuff Fold right behind the watch!
+  // Braided Paracord Survival Bracelet + Seamless Rolled MultiCam Cuff Fold right behind the watch!
   const paracord = new THREE.Mesh(
-    new THREE.TorusGeometry(0.0345, 0.0068, 8, 18),
+    new THREE.TorusGeometry(0.0345, 0.0066, 8, 18),
     mats.paracordMat
   );
   paracord.rotation.x = Math.PI / 2;
-  paracord.position.y = 0.028;
+  paracord.position.y = 0.026;
   const rolledCuff = new THREE.Mesh(
-    new THREE.TorusGeometry(0.0365, 0.009, 8, 18),
+    new THREE.TorusGeometry(0.037, 0.0092, 10, 20),
     sleeveMat
   );
   rolledCuff.rotation.x = Math.PI / 2;
-  rolledCuff.position.y = 0.048;
+  rolledCuff.position.y = 0.046;
   watchAnchor.add(paracord, rolledCuff);
 
   // 4. Anatomically Muscular Rolled MultiCam Black Crye G3 Forearm Sleeve + Velcro Flag Patch!
@@ -1896,7 +1938,7 @@ function buildRealisticFirstPersonHands(params: {
   lHand.add(lWristCuff, lSkinWrist, watchAnchor, lForearm, patchHolder);
   g.add(lHand);
 
-  return { group: g, leftHand: lHand, rightHand: rHand };
+  return { group: g, leftHand: lHand, rightHand: rHand, triggerFinger };
 }
 
 function buildTacticalKnife(

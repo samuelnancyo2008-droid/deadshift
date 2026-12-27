@@ -10,6 +10,7 @@ import {
   vec3Sub,
 } from './physics.js';
 import type {
+  ActiveGrenade,
   BombState,
   BotCommandType,
   BotDifficulty,
@@ -105,6 +106,11 @@ export interface BotMemory {
   stuckTimer: number;
   lastPos: Vec3;
   desiredThrowSlot: 4 | 5 | null;
+  coverRetreatTimer: number;
+  coverNodeId: string | null;
+  peekLeanDir: -1 | 0 | 1;
+  peekTimer: number;
+  lastHp: number;
   seq: number;
 }
 
@@ -188,6 +194,11 @@ export function createBotMemory(roleIndex: number, assignedSite: 'A' | 'B'): Bot
     stuckTimer: 0,
     lastPos: { x: 0, y: 0, z: 0 },
     desiredThrowSlot: null,
+    coverRetreatTimer: 0,
+    coverNodeId: null,
+    peekLeanDir: 0,
+    peekTimer: 0,
+    lastHp: 150,
     seq: 0,
   };
 }
@@ -291,6 +302,7 @@ export function computeBotInput(params: {
   players: PlayerState[];
   bomb: BombState;
   smokes: SmokeCloud[];
+  grenades?: ActiveGrenade[];
   phase: MatchPhase;
   mode?: GameMode;
   simTime: number;
@@ -323,6 +335,11 @@ export function computeBotInput(params: {
   mem.strafeTimer = Math.max(0, mem.strafeTimer - dt);
   mem.utilityCooldown = Math.max(0, mem.utilityCooldown - dt);
   mem.calloutCooldown = Math.max(0, mem.calloutCooldown - dt);
+  mem.coverRetreatTimer = Math.max(0, mem.coverRetreatTimer - dt);
+  mem.peekTimer = Math.max(0, mem.peekTimer - dt);
+
+  const hpDropped = Math.max(0, mem.lastHp - bot.hp);
+  mem.lastHp = bot.hp;
 
   const baseInput: PlayerInput = {
     moveForward: 0,
@@ -424,6 +441,71 @@ export function computeBotInput(params: {
     baseInput.moveRight = mem.strafeDir || 1;
     baseInput.yaw = normalizeAngle(bot.yaw + dt * 1.4);
     return { input: baseInput };
+  }
+
+  // 3b. GRENADE EVASION — Actively dive/sprint away from incoming HE, Molotov & Flash grenades!
+  if (params.grenades && params.grenades.length > 0 && diff !== 'recruit') {
+    for (const gr of params.grenades) {
+      if (gr.type === 'smoke') continue;
+      const dg = vec3Dist(bot.pos, gr.pos);
+      if (dg < 6.8 && Math.abs(gr.pos.y - bot.pos.y) < 2.6) {
+        const away = vec3Norm(vec3Sub(bot.pos, gr.pos));
+        const awayYaw = Math.atan2(-away.x, -away.z);
+        baseInput.yaw = turnToward(bot.yaw, awayYaw, prof.turnSpeedRad * 1.35 * dt);
+        baseInput.moveForward = 1.0;
+        baseInput.sprint = true;
+        if (mem.calloutCooldown <= 0 && gr.type === 'he') {
+          calloutText = 'GRANATE! Deckung!';
+          mem.calloutCooldown = 5.5;
+        }
+        return { input: baseInput, calloutText };
+      }
+    }
+  }
+
+  // 3c. TACTICAL COVER RETREAT & COVER-RELOAD — Duck behind LOS-blocking cover when reloading or suppressed!
+  const needsCoverReload =
+    bot.reloadTimer > 0.1 ||
+    (bot.activeSlot === 1 && bot.primaryAmmo <= 4 && bot.primaryReserve > 0);
+  const underHeavyFire =
+    (hpDropped >= 18 || bot.flinchTimer > 0.01) && bot.hp < 85 && visibleEnemy !== null;
+  if ((needsCoverReload || underHeavyFire) && diff !== 'recruit' && mem.coverRetreatTimer <= 0) {
+    const threatPos = visibleEnemy ? getPlayerEyePosition(visibleEnemy) : mem.lastKnownEnemyPos;
+    if (threatPos) {
+      const coverWp = findNearestCoverWaypoint(map, allBoxes, smokes, bot.pos, threatPos);
+      if (coverWp) {
+        mem.coverNodeId = coverWp.id;
+        mem.coverRetreatTimer = needsCoverReload ? 2.4 : 1.7;
+      }
+    }
+  }
+  if (mem.coverRetreatTimer > 0 && mem.coverNodeId) {
+    const coverWp = map.waypoints.find((w) => w.id === mem.coverNodeId);
+    if (coverWp) {
+      const dCov = Math.hypot(coverWp.pos.x - bot.pos.x, coverWp.pos.z - bot.pos.z);
+      if (dCov > 0.95) {
+        const mv = vec3Sub(coverWp.pos, bot.pos);
+        const mvYaw = Math.atan2(-mv.x, -mv.z);
+        baseInput.yaw = turnToward(bot.yaw, mvYaw, prof.turnSpeedRad * 1.2 * dt);
+        baseInput.moveForward = 1;
+        baseInput.sprint = bot.reloadTimer <= 0;
+        if (bot.activeSlot === 1 && bot.primaryAmmo < 8 && bot.primaryReserve > 0) {
+          baseInput.reload = true;
+        }
+        return { input: baseInput, calloutText };
+      } else {
+        // Safely tucked behind cover — crouch & finish reload before re-peeking!
+        baseInput.crouch = true;
+        if (bot.activeSlot === 1 && bot.primaryAmmo < 10 && bot.primaryReserve > 0) {
+          baseInput.reload = true;
+        }
+        if (bot.reloadTimer <= 0 && !needsCoverReload) {
+          mem.coverRetreatTimer = 0;
+        } else {
+          return { input: baseInput, calloutText };
+        }
+      }
+    }
   }
 
   // 4. OBJECTIVE INTERACTION (Plant / Defuse)
@@ -596,18 +678,24 @@ export function computeBotInput(params: {
       return { input: baseInput, calloutText };
     }
 
-    // Strafe between bursts or stop cleanly to shoot accurately
+    // Strafe between bursts or stop cleanly to shoot accurately + lean around nearby corner!
     if (mem.burstShotsLeft > 0) {
       // Stand still / crouch slightly during burst for precision
       baseInput.moveForward = 0;
       baseInput.moveRight = 0;
       if (visibleEnemyDist > 10 && diff !== 'recruit') baseInput.crouch = true;
+      if (diff !== 'recruit' && mem.peekLeanDir !== 0) {
+        baseInput.lean = mem.peekLeanDir;
+      }
     } else {
       if (mem.strafeTimer <= 0) {
         mem.strafeDir = rng() < 0.5 ? -1 : 1;
         mem.strafeTimer = 0.45 + rng() * 0.45;
       }
       baseInput.moveRight = mem.strafeDir * 0.65;
+      if (diff !== 'recruit' && visibleEnemyDist > 7) {
+        baseInput.lean = mem.strafeDir;
+      }
       if (wDef.id === 'breacher' && visibleEnemyDist > 8) {
         baseInput.moveForward = 0.8;
       }
@@ -758,6 +846,12 @@ export function computeBotInput(params: {
       vec3Dist(bot.pos, mem.lastHeardPos) < 15;
     if (heardClose && diff !== 'recruit') {
       baseInput.walk = true;
+      // Tactical Corner-Peek Leaning when approaching a known/heard threat!
+      if (mem.peekTimer <= 0) {
+        mem.peekLeanDir = computeCornerPeekLean(allBoxes, eye, baseInput.yaw);
+        mem.peekTimer = 0.45;
+      }
+      baseInput.lean = mem.peekLeanDir;
     } else if (
       baseInput.moveForward > 0.7 &&
       ((bomb.status === 'planted' && bot.team === 'defense' && vec3Dist(bot.pos, bomb.pos) > 10) ||
@@ -768,6 +862,55 @@ export function computeBotInput(params: {
   }
 
   return { input: baseInput, calloutText };
+}
+
+/** Finds the closest same-floor waypoint that breaks Line-of-Sight from `threatEye` */
+function findNearestCoverWaypoint(
+  map: MapDefinition,
+  allBoxes: MapBox[],
+  smokes: SmokeCloud[],
+  botPos: Vec3,
+  threatEye: Vec3
+): WaypointNode | null {
+  let best: WaypointNode | null = null;
+  let bestScore = Infinity;
+  for (const wp of map.waypoints) {
+    if (Math.abs(wp.pos.y - botPos.y) > 1.8) continue;
+    const d = vec3Dist(botPos, wp.pos);
+    if (d < 1.2 || d > 15.0) continue;
+    const wpEye: Vec3 = { x: wp.pos.x, y: wp.pos.y + 1.15, z: wp.pos.z };
+    if (!hasLineOfSight(allBoxes, wpEye, threatEye, smokes)) {
+      const bonus = wp.tags?.includes('cover') ? -2.0 : 0;
+      const score = d + bonus;
+      if (score < bestScore) {
+        bestScore = score;
+        best = wp;
+      }
+    }
+  }
+  return best;
+}
+
+/** Probes left/right wall proximity ahead to lean realistically around corners */
+function computeCornerPeekLean(allBoxes: MapBox[], eye: Vec3, yaw: number): -1 | 0 | 1 {
+  const fwd = aimDirection(yaw, 0);
+  const rx = Math.cos(yaw);
+  const rz = -Math.sin(yaw);
+  const leftTarget: Vec3 = {
+    x: eye.x + fwd.x * 2.2 - rx * 1.1,
+    y: eye.y,
+    z: eye.z + fwd.z * 2.2 - rz * 1.1,
+  };
+  const rightTarget: Vec3 = {
+    x: eye.x + fwd.x * 2.2 + rx * 1.1,
+    y: eye.y,
+    z: eye.z + fwd.z * 2.2 + rz * 1.1,
+  };
+  const leftClear = hasLineOfSight(allBoxes, eye, leftTarget);
+  const rightClear = hasLineOfSight(allBoxes, eye, rightTarget);
+  if (leftClear && !rightClear) return -1;
+  if (rightClear && !leftClear) return 1;
+  return 0;
 }
 
 function pickTacticalGoal(params: {

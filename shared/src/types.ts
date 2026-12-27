@@ -125,7 +125,12 @@ export type MapPropKind =
   | 'snow_bank'
   | 'bollard_row'
   | 'traffic_cone_set'
-  | 'wall_mural';
+  | 'wall_mural'
+  // DEADSHIFT v9 — Grounded Military Realism Props
+  | 'jersey_barrier'
+  | 'hesco_barrier'
+  | 'debris_pile'
+  | 'floodlight_tower';
 
 export interface MapProp {
   kind: MapPropKind;
@@ -154,7 +159,9 @@ export type SurfaceMaterial =
   | 'metal'
   | 'drywall'
   | 'gravel'
-  | 'steel_stairs';
+  | 'steel_stairs'
+  | 'glass'
+  | 'water';
 
 export type PrimaryWeaponId =
   | 'vanguard'
@@ -195,7 +202,7 @@ export interface PlayerLoadout {
 
 export type WeaponSlot = 1 | 2 | 3 | 4 | 5;
 
-export type HitZone = 'head' | 'body' | 'legs';
+export type HitZone = 'head' | 'body' | 'arms' | 'legs';
 
 export type BotCommandType = 'follow' | 'attack_a' | 'attack_b' | 'hold';
 
@@ -255,6 +262,11 @@ export interface PlayerState {
   grenadeCounts: [number, number];
   reloadTimer: number;
   reloadDuration: number;
+  isEmptyReload: boolean;
+  vaultTimer: number;
+  vaultDuration: number;
+  vaultStartPos?: Vec3;
+  vaultEndPos?: Vec3;
   fireCooldown: number;
   sprintToFireTimer: number;
   equipTimer: number;
@@ -263,6 +275,9 @@ export interface PlayerState {
   burstCount: number;
   flashIntensity: number; // 0..1
   flinchTimer: number;
+  lastHitZone?: HitZone;
+  deathDir?: Vec3;
+  deathTime?: number;
   respawnTimer: number; // >0 while waiting to respawn in 5-min TDM
   spawnProtectionTimer: number; // >0 = 3.0s damage immunity after spawn/respawn
   hasBomb: boolean;
@@ -380,6 +395,8 @@ export type SimEvent =
       dir: Vec3;
       damage: number;
       headshot: boolean;
+      zone: HitZone;
+      armored: boolean;
       victimId: string;
     }
   | {
@@ -415,6 +432,12 @@ export type SimEvent =
       playerId: string;
       pos: Vec3;
       weaponId: WeaponId;
+      isEmpty: boolean;
+    }
+  | {
+      type: 'vault';
+      playerId: string;
+      pos: Vec3;
     }
   | {
       type: 'grenade_bounce';
@@ -545,6 +568,7 @@ export interface MapLight {
   intensity: number;
   distance: number;
   kind: 'floodlight' | 'fluorescent' | 'emergency' | 'moon';
+  flicker?: boolean;
 }
 
 export interface WaypointNode {
@@ -626,5 +650,8 @@ export const MATCH_RULES = {
   FLASH_MAX_RADIUS: 22.0,
   GRAVITY: 21.0,
   JUMP_SPEED: 6.8,
+  VAULT_DURATION: 0.38,
+  VAULT_MIN_HEIGHT: 0.52,
+  VAULT_MAX_HEIGHT: 1.38,
   TICK_RATE: 60,
 } as const;

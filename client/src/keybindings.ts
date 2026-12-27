@@ -21,6 +21,7 @@ export type ActionId =
   | 'gunsmith'
   | 'inspectWeapon'
   | 'radio'
+  | 'toggleHud'
   | 'scoreboard';
 
 export type KeybindMap = Record<ActionId, string>;
@@ -59,6 +60,7 @@ export const DEFAULT_KEYBINDS: KeybindMap = {
   gunsmith: 'KeyB',
   inspectWeapon: 'KeyI',
   radio: 'KeyY',
+  toggleHud: 'KeyH',
   scoreboard: 'Tab',
 };
 
@@ -73,7 +75,7 @@ export const KEYBIND_CATEGORIES: KeybindCategory[] = [
       { id: 'sprint', label: 'Sprinten', hint: 'Waffe gesenkt' },
       { id: 'walk', label: 'Lautlos schleichen' },
       { id: 'crouch', label: 'Ducken' },
-      { id: 'jump', label: 'Springen' },
+      { id: 'jump', label: 'Springen / Klettern', hint: 'Vaulting an Deckungen' },
     ],
   },
   {
@@ -103,6 +105,7 @@ export const KEYBIND_CATEGORIES: KeybindCategory[] = [
       { id: 'gunsmith', label: 'Schnell-Gunsmith', hint: 'Freeze-Time & Schießstand' },
       { id: 'inspectWeapon', label: 'Waffe inspizieren', hint: '360°-Waffenansicht' },
       { id: 'radio', label: 'Bot-Funkbefehle' },
+      { id: 'toggleHud', label: 'Hardcore-HUD umschalten', hint: 'Minimal-Ansicht' },
       { id: 'scoreboard', label: 'Scoreboard (halten)' },
     ],
   },

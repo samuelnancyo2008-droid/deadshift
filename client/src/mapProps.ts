@@ -65,11 +65,11 @@ function makeCrispSignTexture(
   return tex;
 }
 
-/** High-contrast 512x256 Valorant-style biome street-art / architectural wall mural */
+/** Grounded Military / Industrial Weathered Concrete Stencil Sign (replaces cartoon murals) */
 function makeWallMuralTexture(
-  arch: MapArchStyle,
-  c1: string,
-  c2: string,
+  _arch: MapArchStyle,
+  _c1: string,
+  _c2: string,
   title?: string
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -77,101 +77,34 @@ function makeWallMuralTexture(
   c.height = 256;
   const ctx = c.getContext('2d')!;
 
-  // Rich atmospheric backdrop
-  const grad = ctx.createLinearGradient(0, 0, 512, 256);
-  grad.addColorStop(0, '#0f172a');
-  grad.addColorStop(1, '#1e293b');
-  ctx.fillStyle = grad;
+  ctx.fillStyle = '#23282e';
   ctx.fillRect(0, 0, 512, 256);
 
-  // Diagonal geometric Valorant color blocks
-  ctx.fillStyle = c1;
-  ctx.beginPath();
-  ctx.moveTo(0, 256);
-  ctx.lineTo(195, 0);
-  ctx.lineTo(295, 0);
-  ctx.lineTo(100, 256);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = c2;
-  ctx.beginPath();
-  ctx.moveTo(315, 0);
-  ctx.lineTo(425, 0);
-  ctx.lineTo(230, 256);
-  ctx.lineTo(120, 256);
-  ctx.closePath();
-  ctx.fill();
-
-  // Iconic Center Emblem per Biome
-  ctx.save();
-  ctx.translate(256, 128);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-  ctx.beginPath();
-  ctx.arc(0, 0, 74, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#f8fafc';
-  ctx.lineWidth = 6;
-  ctx.stroke();
-
-  if (arch === 'mediterranean' || arch === 'desert_citadel') {
-    // Stylized radiant sun & sea waves
-    ctx.fillStyle = c1;
+  // Weathered industrial diagonal caution stripe strip at top & bottom
+  ctx.fillStyle = '#8c6930';
+  for (let x = -40; x < 540; x += 44) {
     ctx.beginPath();
-    ctx.arc(0, -14, 30, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = c2;
-    ctx.lineWidth = 8;
-    for (let w = 0; w < 2; w++) {
-      ctx.beginPath();
-      ctx.moveTo(-46, 20 + w * 18);
-      ctx.quadraticCurveTo(-22, 6 + w * 18, 0, 20 + w * 18);
-      ctx.quadraticCurveTo(22, 34 + w * 18, 46, 20 + w * 18);
-      ctx.stroke();
-    }
-  } else if (arch === 'cyber_tokyo') {
-    // Neon Cyber-Koi / Samurai Crest
-    ctx.strokeStyle = c1;
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.moveTo(-42, 22);
-    ctx.lineTo(0, -44);
-    ctx.lineTo(42, 22);
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 20, 0);
+    ctx.lineTo(x + 6, 26);
+    ctx.lineTo(x - 14, 26);
     ctx.closePath();
-    ctx.stroke();
-    ctx.fillStyle = c2;
-    ctx.beginPath();
-    ctx.arc(0, 4, 18, 0, Math.PI * 2);
     ctx.fill();
-  } else {
-    // Polar / Industrial Compass Star
-    ctx.fillStyle = c1;
-    for (let i = 0; i < 4; i++) {
-      ctx.rotate(Math.PI / 2);
-      ctx.beginPath();
-      ctx.moveTo(0, -52);
-      ctx.lineTo(14, -14);
-      ctx.lineTo(0, 0);
-      ctx.lineTo(-14, -14);
-      ctx.closePath();
-      ctx.fill();
-    }
   }
-  ctx.restore();
 
-  // Outer crisp frame & bold graphic label
-  ctx.strokeStyle = '#f8fafc';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(10, 10, 492, 236);
-  if (title) {
-    ctx.fillStyle = 'rgba(9, 14, 24, 0.86)';
-    ctx.fillRect(116, 198, 280, 38);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 22px monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(title, 256, 217, 260);
-  }
+  ctx.strokeStyle = 'rgba(186, 192, 198, 0.55)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(16, 36, 480, 202);
+
+  ctx.fillStyle = '#c8cfd6';
+  ctx.font = '900 40px "Consolas", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title ?? 'RESTRICTED ZONE', 256, 122, 440);
+
+  ctx.fillStyle = '#8a949e';
+  ctx.font = '700 20px monospace';
+  ctx.fillText('AUTHORIZED TACTICAL PERSONNEL ONLY // SEC-04', 256, 184, 440);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -390,27 +323,27 @@ function createSharedPropMaterials(theme: MapTheme): SharedPropMaterials {
     return m;
   };
   return {
-    darkSteel: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.72 }),
-    galvSteel: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.38, metalness: 0.72 }),
-    woodWarm: new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.84 }),
-    woodDark: new THREE.MeshStandardMaterial({ color: 0x452716, roughness: 0.88 }),
-    terracotta: new THREE.MeshStandardMaterial({ color: 0xb84a27, roughness: 0.74 }),
-    marbleWhite: new THREE.MeshStandardMaterial({ color: 0xe6ecf2, roughness: 0.24, metalness: 0.08 }),
-    goldMetal: new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.25, metalness: 0.86 }),
-    foliageDark: new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.64, side: THREE.DoubleSide }),
-    foliageBright: new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.58, side: THREE.DoubleSide }),
-    bougainvillea: new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.6 }),
-    sakuraLight: new THREE.MeshStandardMaterial({ color: 0xfbcfe8, roughness: 0.72 }),
-    sakuraMid: new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.75 }),
-    sakuraDeep: new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.78 }),
-    snowMat: new THREE.MeshStandardMaterial({ color: 0xe6f2fa, roughness: 0.72 }),
-    sandbagMat: new THREE.MeshStandardMaterial({ color: 0xb79a6b, roughness: 0.92 }),
-    glassCyan: new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.1, metalness: 0.85 }),
-    warmLampGlow: new THREE.MeshBasicMaterial({ color: 0xffe08a }),
-    cyanGlow: new THREE.MeshBasicMaterial({ color: 0x22d3ee }),
-    pinkGlow: new THREE.MeshBasicMaterial({ color: 0xf472b6 }),
-    orangeSafety: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45, metalness: 0.15 }),
-    whiteReflect: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }),
+    darkSteel: new THREE.MeshStandardMaterial({ color: 0x1a2026, roughness: 0.48, metalness: 0.76 }),
+    galvSteel: new THREE.MeshStandardMaterial({ color: 0x525b63, roughness: 0.44, metalness: 0.74 }),
+    woodWarm: new THREE.MeshStandardMaterial({ color: 0x5c432d, roughness: 0.88 }),
+    woodDark: new THREE.MeshStandardMaterial({ color: 0x362417, roughness: 0.92 }),
+    terracotta: new THREE.MeshStandardMaterial({ color: 0x7d4430, roughness: 0.86 }),
+    marbleWhite: new THREE.MeshStandardMaterial({ color: 0x99a0a6, roughness: 0.46, metalness: 0.08 }),
+    goldMetal: new THREE.MeshStandardMaterial({ color: 0x8a703b, roughness: 0.36, metalness: 0.82 }),
+    foliageDark: new THREE.MeshStandardMaterial({ color: 0x24331f, roughness: 0.94, side: THREE.DoubleSide }),
+    foliageBright: new THREE.MeshStandardMaterial({ color: 0x34472c, roughness: 0.91, side: THREE.DoubleSide }),
+    bougainvillea: new THREE.MeshStandardMaterial({ color: 0x732e3c, roughness: 0.86 }),
+    sakuraLight: new THREE.MeshStandardMaterial({ color: 0xc29fa8, roughness: 0.85 }),
+    sakuraMid: new THREE.MeshStandardMaterial({ color: 0x9c727f, roughness: 0.88 }),
+    sakuraDeep: new THREE.MeshStandardMaterial({ color: 0x754c5a, roughness: 0.9 }),
+    snowMat: new THREE.MeshStandardMaterial({ color: 0xbac4cc, roughness: 0.84 }),
+    sandbagMat: new THREE.MeshStandardMaterial({ color: 0x695d48, roughness: 0.96 }),
+    glassCyan: new THREE.MeshStandardMaterial({ color: 0x1c2b38, roughness: 0.14, metalness: 0.82 }),
+    warmLampGlow: new THREE.MeshBasicMaterial({ color: 0xebd19c }),
+    cyanGlow: new THREE.MeshBasicMaterial({ color: 0x6b9bb5 }),
+    pinkGlow: new THREE.MeshBasicMaterial({ color: 0xb06378 }),
+    orangeSafety: new THREE.MeshStandardMaterial({ color: 0x995226, roughness: 0.68, metalness: 0.14 }),
+    whiteReflect: new THREE.MeshStandardMaterial({ color: 0xbec5cc, roughness: 0.55 }),
     accent1: new THREE.MeshStandardMaterial({ color: new THREE.Color(theme.accentPrimary), roughness: 0.45, metalness: 0.25 }),
     accent2: new THREE.MeshStandardMaterial({ color: new THREE.Color(theme.accentSecondary), roughness: 0.45, metalness: 0.25 }),
     byColor,
@@ -554,15 +487,27 @@ export function buildDetailedMapProp(
       g.add(bough, snow);
     }
   } else if (prop.kind === 'cypress_tree') {
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.36, 0.65, 10), sm.terracotta);
-    pot.position.y = 0.325;
+    // Organic Multi-Clustered Mediterranean Cypress in Weathered Clay Planter (ZERO smooth cartoon cones!)
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.36, 0.64, 12), sm.terracotta);
+    pot.position.y = 0.32;
     pot.castShadow = true;
-    const foli1 = new THREE.Mesh(new THREE.ConeGeometry(0.56, 3.8, 9), sm.foliageDark);
-    foli1.position.y = 2.45;
-    foli1.castShadow = true;
-    const foli2 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.2, 8), sm.foliageBright);
-    foli2.position.y = 3.65;
-    g.add(pot, foli1, foli2);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 1.4, 7), sm.woodDark);
+    trunk.position.y = 1.1;
+    g.add(pot, trunk);
+    for (let i = 0; i < 11; i++) {
+      const f = i / 10;
+      const rad = 0.52 * (1 - f * 0.62) + ((i % 2) * 0.06);
+      const tuft = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(rad, 1),
+        i % 3 === 0 ? sm.foliageBright : sm.foliageDark
+      );
+      const ang = i * 2.15;
+      tuft.position.set(Math.cos(ang) * 0.1 * (1 - f), 1.15 + f * 3.15, Math.sin(ang) * 0.1 * (1 - f));
+      tuft.scale.set(0.95, 1.32, 0.95);
+      tuft.rotation.set(i * 0.4, ang, i * 0.25);
+      tuft.castShadow = true;
+      g.add(tuft);
+    }
   } else if (prop.kind === 'marble_planter') {
     const box = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.78, 1.75), sm.marbleWhite);
     box.position.y = 0.39;
@@ -969,27 +914,26 @@ export function buildDetailedMapProp(
     grille.position.set(-0.22, 0.44, 0.34);
     g.add(box, grille);
   } else if (prop.kind === 'cryo_tank') {
-    const col = new THREE.Color(prop.color ?? '#38bdf8');
+    // Grounded Industrial Pressurized Steel Storage Tank (no arcade neon glow!)
     const pedestal = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.38, 1.45), darkSteel);
     pedestal.position.y = 0.19;
-    const glassTank = new THREE.Mesh(
+    const steelTank = new THREE.Mesh(
       new THREE.CylinderGeometry(0.56, 0.56, 2.35, 16),
-      new THREE.MeshStandardMaterial({
-        color: col,
-        emissive: col,
-        emissiveIntensity: 0.78,
-        roughness: 0.16,
-        metalness: 0.25,
-      })
+      sm.getColored('#56616d', 0.44, 0.72)
     );
-    glassTank.position.y = 1.55;
-    glassTank.castShadow = true;
-    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.64, 0.24, 16), darkSteel);
+    steelTank.position.y = 1.55;
+    steelTank.castShadow = true;
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.57, 0.57, 0.24, 16),
+      sm.getColored('#8f542e', 0.58, 0.35)
+    );
+    band.position.y = 2.05;
+    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.22, 16), darkSteel);
     capTop.position.y = 2.78;
-    const collarMid = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.06, 8, 20), darkSteel);
+    const collarMid = new THREE.Mesh(new THREE.TorusGeometry(0.59, 0.055, 8, 20), darkSteel);
     collarMid.rotation.x = Math.PI / 2;
     collarMid.position.y = 1.55;
-    g.add(pedestal, glassTank, capTop, collarMid);
+    g.add(pedestal, steelTank, band, capTop, collarMid);
   } else if (prop.kind === 'barrel_stack') {
     const c1 = sm.getColored(prop.color ?? '#b45309', 0.45, 0.65);
     const c2 = sm.getColored(prop.secondaryColor ?? '#1d4ed8', 0.45, 0.65);
@@ -1021,53 +965,36 @@ export function buildDetailedMapProp(
     surf.userData.noBatch = true;
     g.add(surf);
   } else if (prop.kind === 'holo_beacon') {
-    const col = new THREE.Color(prop.color ?? theme.accentPrimary);
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.08, 0.08, 24), darkSteel);
-    pad.position.y = 0.04;
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(1.18, 1.36, 32),
-      new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    // DEADSHIFT v9 — Grounded Military Tactical Comms / Transponder Tripod (replaces cartoon holo cones!)
+    const pelCase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 0.34, 0.52),
+      sm.getColored('#3b4235', 0.72, 0.22)
     );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.06;
-
-    const dynPivot = new THREE.Group();
-    dynPivot.userData.dynamic = true;
-    const orbitRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.75, 0.035, 8, 28),
-      new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.78 })
-    );
-    orbitRing.position.y = 2.6;
-    const badgeTex = makeCrispSignTexture(`SITE ${prop.label ?? 'A'}`, prop.color ?? theme.accentPrimary);
-    const badge = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.85, 0.58),
-      new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true, side: THREE.DoubleSide })
-    );
-    badge.position.y = 3.55;
-    dynPivot.add(orbitRing, badge);
-
-    const beam = new THREE.Mesh(
-      new THREE.ConeGeometry(0.95, 4.4, 18, 1, true),
-      new THREE.MeshBasicMaterial({
-        color: col,
-        transparent: true,
-        opacity: 0.07,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-      })
-    );
-    beam.position.y = 2.25;
-    beam.userData.noBatch = true;
-
+    pelCase.position.set(0.28, 0.17, 0.12);
+    pelCase.castShadow = true;
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 2.45, 8), darkSteel);
+    mast.position.y = 1.225;
+    mast.castShadow = true;
+    for (let l = 0; l < 3; l++) {
+      const a = (l / 3) * Math.PI * 2;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.92, 6), darkSteel);
+      leg.position.set(Math.cos(a) * 0.28, 0.4, Math.sin(a) * 0.28);
+      leg.rotation.z = -Math.cos(a) * 0.42;
+      leg.rotation.x = Math.sin(a) * 0.42;
+      g.add(leg);
+    }
+    const relayBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.38, 0.24), darkSteel);
+    relayBox.position.y = 1.65;
+    const strobeMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), strobeMat);
+    strobe.position.y = 2.48;
+    strobe.userData.noBatch = true;
     ctx.animated.push({
       update: (t) => {
-        orbitRing.rotation.y = t * 1.1;
-        orbitRing.rotation.x = Math.sin(t * 0.9) * 0.35;
-        badge.rotation.y = t * 0.45;
+        strobe.visible = Math.sin(t * 5.2) > 0.35;
       },
     });
-    g.add(pad, ring, dynPivot, beam);
+    g.add(pelCase, mast, relayBox, strobe);
   } else if (prop.kind === 'helipad') {
     const tex = makeHelipadTexture(prop.color ?? '#eab308');
     const pad = new THREE.Mesh(
@@ -1518,6 +1445,80 @@ export function buildDetailedMapProp(
       band.position.set(bx, 0.72, 0);
       g.add(post, band);
     }
+  } else if (prop.kind === 'jersey_barrier') {
+    // Authentic Weathered Concrete Military Checkpoint Jersey Barrier!
+    const concMat = sm.getColored('#7d8287', 0.88, 0.06);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.28, 0.66), concMat);
+    base.position.y = 0.14;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    const mid = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.42, 0.4), concMat);
+    mid.position.y = 0.48;
+    mid.castShadow = true;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.36, 0.26, 0.24), concMat);
+    top.position.y = 0.82;
+    top.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.26), ctx.mats.hazardMat);
+    stripe.position.set(-0.75, 0.82, 0);
+    const stripe2 = stripe.clone();
+    stripe2.position.x = 0.75;
+    g.add(base, mid, top, stripe, stripe2);
+  } else if (prop.kind === 'hesco_barrier') {
+    // Wire-Mesh Military HESCO Bastion Filled with Compacted Earth & Sandbags!
+    const earthMat = sm.getColored('#7d6f5a', 0.94, 0.02);
+    const cageMat = sm.getColored('#4b5259', 0.56, 0.68);
+    for (const bx of [-0.62, 0.62]) {
+      const fill = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.32, 1.05), earthMat);
+      fill.position.set(bx, 0.66, 0);
+      fill.castShadow = true;
+      fill.receiveShadow = true;
+      g.add(fill);
+      for (const cy of [0.22, 0.66, 1.1]) {
+        const wire = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.035, 1.09), cageMat);
+        wire.position.set(bx, cy, 0);
+        g.add(wire);
+      }
+    }
+  } else if (prop.kind === 'debris_pile') {
+    // Gritty Concrete Rubble, Broken Wood & Rusted Rebar Clutter!
+    const rubMat = sm.getColored('#6b6e72', 0.92, 0.04);
+    for (const [dx, dy, dz, sx, sy, sz, ry] of [
+      [0, 0.14, 0, 0.75, 0.28, 0.58, 0.4],
+      [-0.45, 0.09, 0.28, 0.48, 0.18, 0.42, 1.1],
+      [0.48, 0.1, -0.22, 0.52, 0.2, 0.36, -0.6],
+      [0.12, 0.26, -0.05, 0.36, 0.16, 0.28, 0.9],
+    ]) {
+      const chunk = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), rubMat);
+      chunk.scale.set(sx, sy, sz);
+      chunk.position.set(dx, dy, dz);
+      chunk.rotation.y = ry;
+      chunk.castShadow = true;
+      chunk.receiveShadow = true;
+      g.add(chunk);
+    }
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.045, 0.18), sm.woodDark);
+    plank.position.set(-0.1, 0.22, 0.22);
+    plank.rotation.set(0.22, 0.65, -0.18);
+    g.add(plank);
+  } else if (prop.kind === 'floodlight_tower') {
+    // Portable Military Work Floodlight Mast!
+    const gen = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.56), sm.getColored('#3b4235', 0.72, 0.35));
+    gen.position.y = 0.26;
+    gen.castShadow = true;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 3.8, 8), darkSteel);
+    pole.position.y = 2.1;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.08, 0.08), darkSteel);
+    bar.position.y = 3.95;
+    g.add(gen, pole, bar);
+    for (const lx of [-0.36, 0.36]) {
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.18), darkSteel);
+      housing.position.set(lx, 4.02, 0.06);
+      housing.rotation.x = 0.32;
+      const bulb = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.18), sm.warmLampGlow);
+      bulb.position.set(lx, 3.99, 0.16);
+      bulb.rotation.x = 0.32;
+      g.add(housing, bulb);
+    }
   } else if (prop.kind === 'traffic_cone_set') {
     // 3 High-Contrast Safety Cones + Striped Sawhorse Barrier!
     for (const [cx, cz] of [[-0.85, 0.1], [0.85, -0.15], [1.35, 0.35]]) {
@@ -1559,7 +1560,7 @@ export function buildEpicHorizonVista(
   const batch = new StaticBatchBuilder();
 
   if (vista === 'coast') {
-    const seaMat = ctx.mats.createWaterMaterial('#0ea5e9', '#0369a1', 0.14);
+    const seaMat = ctx.mats.createWaterMaterial('#244352', '#0d1e29', 0.14);
     ctx.waterMats.push(seaMat);
     const sea = new THREE.Mesh(new THREE.RingGeometry(24, 195, 48), seaMat);
     sea.rotation.x = -Math.PI / 2;
@@ -1567,14 +1568,14 @@ export function buildEpicHorizonVista(
     sea.userData.noBatch = true;
     g.add(sea);
 
-    const cliffRock = new THREE.MeshStandardMaterial({ color: 0x9b8c78, roughness: 0.9, flatShading: true });
-    const hillGreen = new THREE.MeshStandardMaterial({ color: 0x2f7a4d, roughness: 0.85, flatShading: true });
-    const villaCream = new THREE.MeshStandardMaterial({ color: 0xe6d5bc, roughness: 0.78 });
-    const villaOchre = new THREE.MeshStandardMaterial({ color: 0xd9a774, roughness: 0.78 });
-    const villaRose = new THREE.MeshStandardMaterial({ color: 0xd69f8c, roughness: 0.78 });
-    const roofTerra = new THREE.MeshStandardMaterial({ color: 0xc2522d, roughness: 0.72 });
-    const winBlue = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.5 });
-    const stoneWall = new THREE.MeshStandardMaterial({ color: 0x7a6c5d, roughness: 0.88 });
+    const cliffRock = new THREE.MeshStandardMaterial({ color: 0x6b6458, roughness: 0.94, flatShading: true });
+    const hillGreen = new THREE.MeshStandardMaterial({ color: 0x354732, roughness: 0.92, flatShading: true });
+    const villaCream = ctx.mats.createSurfaceMaterial('concrete', '#9c9282', 2, 2, false, 'ashlar_stone');
+    const villaOchre = ctx.mats.createSurfaceMaterial('concrete', '#8c7a64', 2, 2, false, 'ashlar_stone');
+    const villaRose = ctx.mats.createSurfaceMaterial('concrete', '#87766c', 2, 2, false, 'ashlar_stone');
+    const roofTerra = new THREE.MeshStandardMaterial({ color: 0x6e3b2a, roughness: 0.86 });
+    const winBlue = new THREE.MeshStandardMaterial({ color: 0x1b242e, roughness: 0.45 });
+    const stoneWall = new THREE.MeshStandardMaterial({ color: 0x57524a, roughness: 0.92 });
 
     // --- NEW v7 MID-GROUND ARCHITECTURAL RING (27m-41m): Terraced Amalfi Coastal Village & Campanile! ---
     const houseMats = [villaCream, villaOchre, villaRose];

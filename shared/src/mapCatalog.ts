@@ -32,65 +32,65 @@ export const TACTICAL_MAPS: TacticalMapMeta[] = [
     code: 'MAP 01',
     biome: 'MITTELMEER-KÜSTE',
     location: 'Amalfi-Festung · Italien',
-    summary: 'Sonnendurchflutete Kalkstein-Arkaden, türkises Meer, Brunnen-Mid & erhöhte Meerblick-Bastion.',
-    bannerGradient: ['#0284c7', '#38bdf8', '#f59e0b'],
-    accent: '#38bdf8',
-    highlights: ['Sonniges Küsten-Biom', 'X- & Z-Steintreppen', 'Meerblick-Bastion A'],
+    summary: 'Verwitterte Kalkstein-Arkaden, küstennaher Nebeldunst, Brunnen-Mid & erhöhte Bastion.',
+    bannerGradient: ['#233240', '#405363', '#8c6239'],
+    accent: '#9ca9b5',
+    highlights: ['Verwittertes Küsten-Biom', 'X- & Z-Steintreppen', 'Meerblick-Bastion A'],
   },
   {
     id: 'neo_shibuya',
     name: 'NEO SHIBUYA',
     code: 'MAP 02',
-    biome: 'CYBER-TOKYO DUSK',
-    location: 'Shibuya Sky-District · Tokio',
-    summary: 'Hologramm-Billboards, Kirschblüten-Hof, Torii-Stahlrahmen und eine umkämpfte Mid-Skybridge.',
-    bannerGradient: ['#7c3aed', '#ec4899', '#06b6d4'],
-    accent: '#ec4899',
-    highlights: ['Mid-Skybridge (1. OG)', 'Hologramm-Garten B', 'Sunset-Neon-Himmel'],
+    biome: 'TOKIO NACHTREGEN',
+    location: 'Shibuya-Bezirk · Tokio',
+    summary: 'Regennasser Pfützen-Asphalt, gedimmte Straßenlichter, Stahl-Skybridge & Hinterhöfe.',
+    bannerGradient: ['#1a202c', '#333b4a', '#7a3b47'],
+    accent: '#9c5a67',
+    highlights: ['Mid-Skybridge (1. OG)', 'Pfützen-Asphalt', 'Dämmerungs-Einsatz'],
   },
   {
     id: 'alpine_spire',
     name: 'ALPINE SPIRE',
     code: 'MAP 03',
-    biome: 'ARKTIS-GIPFEL',
+    biome: 'ARKTIS-AUSSENPOSTEN',
     location: 'Svalbard Polar-Station · Norwegen',
-    summary: 'Strahlender Alpenhimmel, Pulverschnee, kontraststarke Safety-Orange-Hangars & Reaktor-Deck.',
-    bannerGradient: ['#1d4ed8', '#60a5fa', '#f97316'],
-    accent: '#f97316',
-    highlights: ['Radar-Hangar A (1. OG)', 'Cryo-Containerdock B', 'Alpengipfel-Panorama'],
+    summary: 'Bedeckter Polarhimmel, verwehter Schnee, matte Stahl-Hangars & Radar-Deck.',
+    bannerGradient: ['#24313d', '#465869', '#8a4a2d'],
+    accent: '#a86544',
+    highlights: ['Radar-Hangar A (1. OG)', 'Containerdock B', 'Arktis-Nebeldunst'],
   },
   {
     id: 'solar_oasis',
     name: 'SOLAR OASIS',
     code: 'MAP 04',
     biome: 'WÜSTEN-ZITADELLE',
-    location: 'Al-Ula Oasen-Tempel · Arabien',
-    summary: 'Goldener Sandstein, smaragdtürkise Wasserkanäle, Schatten-Basar und oberes Sonnen-Heiligtum.',
-    bannerGradient: ['#b45309', '#f59e0b', '#14b8a6'],
-    accent: '#fbbf24',
-    highlights: ['Sonnen-Tempel A (Ost)', 'Smaragd-Pool B (West)', 'Obelisk-Wasserkanal'],
+    location: 'Al-Ula Einsatzsektor · Arabien',
+    summary: 'Staubiger Sandstein, Sandsack-Stellungen, Schatten-Basar und oberes Heiligtum.',
+    bannerGradient: ['#4a3a28', '#7d6445', '#3b5754'],
+    accent: '#b59365',
+    highlights: ['Heiligtum A (Ost)', 'Oasen-Hof B (West)', 'Wüstendunst'],
   },
   {
     id: 'skyline_zenith',
     name: 'SKYLINE ZENITH',
     code: 'MAP 05',
-    biome: 'PENTHOUSE ÜBER WOLKEN',
+    biome: 'HOCHHAUS-DACH',
     location: 'Zenith Tower · Singapur (420 m)',
-    summary: 'Weißer Marmor, Champagner-Gold, grüner Rooftop-Zen-Garten und Helipad über dem Wolkenmeer.',
-    bannerGradient: ['#0f766e', '#22c55e', '#eab308'],
-    accent: '#4ade80',
-    highlights: ['Helipad-Deck A (1. OG)', 'Zen-Marmor-Atrium B', '360°-Wolkenmeer'],
+    summary: 'Stürmische Wolkenfront, nasser Schiefer & Marmor, Helipad-Plattform & Flutlicht.',
+    bannerGradient: ['#1f2730', '#3d4a57', '#73623d'],
+    accent: '#8f9aa6',
+    highlights: ['Helipad-Deck A (1. OG)', 'Dach-Atrium B', 'Sturm-Atmosphäre'],
   },
   {
     id: 'werk_04',
     name: 'WERK 04',
     code: 'MAP 06',
-    biome: 'GOLDEN-HOUR INDUSTRIE',
+    biome: 'INDUSTRIE-KOMPLEX',
     location: 'Sektor 04 · Ruhrgebiet',
-    summary: 'Zweistöckiger Beton-Industriekomplex im warmen Abendlicht mit 4 Treppenhäusern & offenem Atrium.',
-    bannerGradient: ['#9a3412', '#ea580c', '#38bdf8'],
-    accent: '#fb923c',
-    highlights: ['4 Treppenhäuser', 'Beton-Galerie A (1. OG)', 'Golden-Hour Remaster'],
+    summary: 'Zweistöckiger Rohbeton-Komplex mit flackernden Leuchtstoffröhren, 4 Treppen & Atrium.',
+    bannerGradient: ['#282c30', '#4f463e', '#855130'],
+    accent: '#b07043',
+    highlights: ['4 Treppenhäuser', 'Beton-Galerie A (1. OG)', 'Flackernde Werkslampen'],
   },
 ];
 
@@ -177,38 +177,38 @@ export function createHavenCoastMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const LIMESTONE = '#d8c3a3';
-  const LIMESTONE_WARM = '#c7af8c';
-  const TRAVERTINE = '#bfa989';
-  const TERRACOTTA = '#c2522d';
-  const COBALT = '#1d4ed8';
-  const OLIVE_WOOD = '#8f6239';
-  const BOARDWALK = '#9e7248';
+  const LIMESTONE = '#b7a68f';
+  const LIMESTONE_WARM = '#a2917b';
+  const TRAVERTINE = '#968977';
+  const TERRACOTTA = '#8c4e38';
+  const COBALT = '#32485c';
+  const OLIVE_WOOD = '#6e563e';
+  const BOARDWALK = '#755e47';
 
   const theme: MapTheme = {
-    skyZenith: '#0369a1',
-    skyHorizon: '#7dd3fc',
-    skyGround: '#bae6fd',
-    sunColor: '#ffecc7',
-    sunDir: { x: 0.56, y: 0.68, z: 0.48 },
-    sunIntensity: 3.15,
-    hemiSky: '#7dd3fc',
-    hemiGround: '#3d4c63',
-    hemiIntensity: 1.38,
-    bounceColor: '#fbbf24',
-    bounceIntensity: 0.65,
-    fogColor: '#8ad0f7',
-    fogDensity: 0.0021,
-    cloudColor: '#ffffff',
-    cloudCoverage: 0.46,
+    skyZenith: '#3b6485',
+    skyHorizon: '#b5c7d4',
+    skyGround: '#9aaab5',
+    sunColor: '#f7e1bd',
+    sunDir: { x: 0.56, y: 0.58, z: 0.48 },
+    sunIntensity: 2.75,
+    hemiSky: '#98b4c9',
+    hemiGround: '#3e3a33',
+    hemiIntensity: 1.05,
+    bounceColor: '#c9ad85',
+    bounceIntensity: 0.45,
+    fogColor: '#a6b8c4',
+    fogDensity: 0.0042,
+    cloudColor: '#e2e6ea',
+    cloudCoverage: 0.44,
     vista: 'coast',
     accentPrimary: TERRACOTTA,
     accentSecondary: COBALT,
     archStyle: 'mediterranean',
-    plinthColor: '#2d3b4e',
-    trimColor: '#a65c3b',
-    soffitColor: '#374151',
-    shadowColor: '#25395c',
+    plinthColor: '#363b40',
+    trimColor: '#7a523e',
+    soffitColor: '#2d3238',
+    shadowColor: '#232d38',
     wallSurface: 'ashlar_stone',
     floorSurface: 'cobble_plaza',
   };
@@ -423,8 +423,13 @@ export function createHavenCoastMap(): MapDefinition {
     { kind: 'wall_sign', pos: { x: -8.5, y: 1.08, z: 13.6 }, size: { x: 2.5, y: 0.76, z: 0.1 }, label: '◄ A BASTION', color: '#f97316' },
     { kind: 'wall_sign', pos: { x: 8.5, y: 1.08, z: 13.6 }, size: { x: 2.5, y: 0.76, z: 0.1 }, label: 'B HAFEN ►', color: '#38bdf8' },
     { kind: 'wall_sign', pos: { x: -1.2, y: 1.08, z: -15.7 }, size: { x: 2.6, y: 0.76, z: 0.1 }, rotY: Math.PI, label: '◄ B | A ►', color: '#fbbf24' },
-    { kind: 'wall_mural', pos: { x: 23.85, y: 1.35, z: -5.5 }, rotY: -Math.PI / 2, size: { x: 3.4, y: 1.45, z: 0.1 }, label: 'PORTO DI HAVEN', color: TERRACOTTA, secondaryColor: COBALT },
+    { kind: 'wall_mural', pos: { x: 23.85, y: 1.35, z: -5.5 }, rotY: -Math.PI / 2, size: { x: 3.4, y: 1.45, z: 0.1 }, label: 'SECTOR 01 // HARBOR', color: TERRACOTTA, secondaryColor: COBALT },
     { kind: 'barrel_stack', pos: { x: 22.2, y: 0, z: 14.5 }, color: TERRACOTTA, secondaryColor: COBALT },
+    // v9 Grounded Military Fortifications (Concrete Jersey Barriers, HESCO Bastions & Rubble)
+    { kind: 'jersey_barrier', pos: { x: -5.6, y: 0, z: 16.2 }, rotY: 0.18 },
+    { kind: 'jersey_barrier', pos: { x: 5.6, y: 0, z: 16.2 }, rotY: -0.18 },
+    { kind: 'hesco_barrier', pos: { x: -13.5, y: 0, z: -21.8 }, rotY: 0.05 },
+    { kind: 'debris_pile', pos: { x: 13.8, y: 0, z: -18.5 }, rotY: 0.8 },
   ];
 
   const attackSpawns = [
@@ -555,38 +560,38 @@ export function createNeoShibuyaMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const TITANIUM = '#6b7c96';
-  const SLATE_FLOOR = '#394559';
-  const PLAZA_LIGHT = '#4b5b73';
-  const TORII_RED = '#e11d48';
-  const CYBER_CYAN = '#06b6d4';
-  const NEON_PINK = '#ec4899';
-  const BAMBOO_WOOD = '#9c6b3e';
+  const TITANIUM = '#525b66';
+  const SLATE_FLOOR = '#2a3038';
+  const PLAZA_LIGHT = '#373e47';
+  const TORII_RED = '#8c2d38';
+  const CYBER_CYAN = '#4b6c7a';
+  const NEON_PINK = '#9c4e5b';
+  const BAMBOO_WOOD = '#6b533b';
 
   const theme: MapTheme = {
-    skyZenith: '#1e1b4b',
-    skyHorizon: '#db2777',
-    skyGround: '#0e7490',
-    sunColor: '#ffbfd9',
-    sunDir: { x: -0.58, y: 0.52, z: -0.62 },
-    sunIntensity: 2.95,
-    hemiSky: '#a855f7',
-    hemiGround: '#1e293b',
-    hemiIntensity: 1.32,
-    bounceColor: '#22d3ee',
-    bounceIntensity: 0.72,
-    fogColor: '#6d28d9',
-    fogDensity: 0.0024,
-    cloudColor: '#f9a8d4',
-    cloudCoverage: 0.42,
+    skyZenith: '#141a24',
+    skyHorizon: '#3c3944',
+    skyGround: '#1b222b',
+    sunColor: '#e8c4b0',
+    sunDir: { x: -0.58, y: 0.42, z: -0.62 },
+    sunIntensity: 2.35,
+    hemiSky: '#637085',
+    hemiGround: '#1d2229',
+    hemiIntensity: 1.0,
+    bounceColor: '#5c7385',
+    bounceIntensity: 0.44,
+    fogColor: '#252c36',
+    fogDensity: 0.0056,
+    cloudColor: '#6d6b75',
+    cloudCoverage: 0.62,
     vista: 'cyber_city',
-    accentPrimary: NEON_PINK,
+    accentPrimary: '#b86b4b',
     accentSecondary: CYBER_CYAN,
     archStyle: 'cyber_tokyo',
-    plinthColor: '#161f2e',
-    trimColor: '#334155',
-    soffitColor: '#111827',
-    shadowColor: '#1e1b4b',
+    plinthColor: '#1a1e24',
+    trimColor: '#37404a',
+    soffitColor: '#14171c',
+    shadowColor: '#151b24',
     wallSurface: 'cyber_panel',
     floorSurface: 'wet_asphalt',
   };
@@ -782,8 +787,12 @@ export function createNeoShibuyaMap(): MapDefinition {
     { kind: 'wall_sign', pos: { x: 8.6, y: 1.08, z: 14.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: 'B SAKURA ►', color: '#06b6d4' },
     { kind: 'wall_sign', pos: { x: -0.5, y: 1.08, z: -16.9 }, size: { x: 2.6, y: 0.76, z: 0.1 }, rotY: Math.PI, label: '◄ B | A ►', color: '#22d3ee' },
     { kind: 'wall_mural', pos: { x: 23.85, y: 1.35, z: -3.2 }, rotY: -Math.PI / 2, size: { x: 3.6, y: 1.5, z: 0.1 }, label: 'SHIBUYA SECTOR 04', color: '#ec4899', secondaryColor: '#06b6d4' },
-    { kind: 'holo_beacon', pos: { x: -13.2, y: 4.0, z: -3.0 }, color: '#ec4899', label: 'A' },
-    { kind: 'holo_beacon', pos: { x: 13.2, y: 0, z: -10.8 }, color: '#06b6d4', label: 'B' },
+    { kind: 'holo_beacon', pos: { x: -13.2, y: 4.0, z: -3.0 }, color: '#b45309', label: 'A' },
+    { kind: 'holo_beacon', pos: { x: 13.2, y: 0, z: -10.8 }, color: '#64748b', label: 'B' },
+    { kind: 'jersey_barrier', pos: { x: -5.8, y: 0, z: 16.5 }, rotY: 0.14 },
+    { kind: 'jersey_barrier', pos: { x: 5.8, y: 0, z: 16.5 }, rotY: -0.14 },
+    { kind: 'floodlight_tower', pos: { x: -19.8, y: 0, z: -19.2 }, rotY: 0.7 },
+    { kind: 'debris_pile', pos: { x: 12.2, y: 0, z: -21.2 }, rotY: 0.5 },
   ];
 
   const attackSpawns = [
@@ -904,37 +913,37 @@ export function createAlpineSpireMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const SNOW_WHITE = '#cfe0ef';
-  const ICE_SLATE = '#697e96';
-  const ARCTIC_ORANGE = '#dc5310';
-  const COBALT_TECH = '#1d4ed8';
-  const TITANIUM_DARK = '#334155';
-  const PINE_CRATE = '#8d6239';
+  const SNOW_WHITE = '#b6c2cc';
+  const ICE_SLATE = '#57626e';
+  const ARCTIC_ORANGE = '#8e452b';
+  const COBALT_TECH = '#334659';
+  const TITANIUM_DARK = '#2e353d';
+  const PINE_CRATE = '#6e573e';
 
   const theme: MapTheme = {
-    skyZenith: '#075985',
-    skyHorizon: '#93c5fd',
-    skyGround: '#dbeafe',
-    sunColor: '#fff4d6',
-    sunDir: { x: 0.48, y: 0.66, z: -0.58 },
-    sunIntensity: 3.15,
-    hemiSky: '#93c5fd',
-    hemiGround: '#334c6b',
-    hemiIntensity: 1.38,
-    bounceColor: '#7dd3fc',
-    bounceIntensity: 0.65,
-    fogColor: '#a9d3f5',
-    fogDensity: 0.0021,
-    cloudColor: '#ffffff',
-    cloudCoverage: 0.5,
+    skyZenith: '#465869',
+    skyHorizon: '#98a9b8',
+    skyGround: '#8293a1',
+    sunColor: '#ede6d8',
+    sunDir: { x: 0.48, y: 0.52, z: -0.58 },
+    sunIntensity: 2.55,
+    hemiSky: '#8fa4b5',
+    hemiGround: '#323a42',
+    hemiIntensity: 1.08,
+    bounceColor: '#7e93a6',
+    bounceIntensity: 0.42,
+    fogColor: '#8d9eab',
+    fogDensity: 0.0052,
+    cloudColor: '#d0d8e0',
+    cloudCoverage: 0.68,
     vista: 'alpine',
     accentPrimary: ARCTIC_ORANGE,
-    accentSecondary: '#38bdf8',
+    accentSecondary: '#587894',
     archStyle: 'arctic_tech',
-    plinthColor: '#1e2c3e',
-    trimColor: '#475a70',
-    soffitColor: '#1b2636',
-    shadowColor: '#1e3a5f',
+    plinthColor: '#222830',
+    trimColor: '#454f59',
+    soffitColor: '#1d2229',
+    shadowColor: '#212c38',
     wallSurface: 'arctic_cladding',
     floorSurface: 'concrete_floor',
   };
@@ -1229,38 +1238,38 @@ export function createSolarOasisMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const SANDSTONE = '#cf9e65';
-  const SANDSTONE_RICH = '#ba854b';
-  const DESERT_TILE = '#c49866';
-  const ROYAL_GOLD = '#d97706';
-  const EMERALD_TEAL = '#0d9488';
-  const LAPIS_BLUE = '#1e40af';
-  const CEDAR_CRATE = '#85562d';
+  const SANDSTONE = '#b59973';
+  const SANDSTONE_RICH = '#9e825f';
+  const DESERT_TILE = '#a88e6b';
+  const ROYAL_GOLD = '#8c6b3f';
+  const EMERALD_TEAL = '#3a5d5b';
+  const LAPIS_BLUE = '#394b5e';
+  const CEDAR_CRATE = '#6e5236';
 
   const theme: MapTheme = {
-    skyZenith: '#0369a1',
-    skyHorizon: '#fcd34d',
-    skyGround: '#f59e0b',
-    sunColor: '#ffedc2',
-    sunDir: { x: -0.54, y: 0.68, z: 0.48 },
-    sunIntensity: 3.15,
-    hemiSky: '#7dd3fc',
-    hemiGround: '#593920',
-    hemiIntensity: 1.34,
-    bounceColor: '#f59e0b',
-    bounceIntensity: 0.65,
-    fogColor: '#e4be82',
-    fogDensity: 0.0022,
-    cloudColor: '#fff7db',
-    cloudCoverage: 0.34,
+    skyZenith: '#56758f',
+    skyHorizon: '#cfc0a5',
+    skyGround: '#b5a282',
+    sunColor: '#f5e1bc',
+    sunDir: { x: -0.54, y: 0.62, z: 0.48 },
+    sunIntensity: 2.8,
+    hemiSky: '#a8b8c4',
+    hemiGround: '#4a3d2d',
+    hemiIntensity: 1.06,
+    bounceColor: '#c2a374',
+    bounceIntensity: 0.48,
+    fogColor: '#c4b497',
+    fogDensity: 0.0048,
+    cloudColor: '#e3d9c5',
+    cloudCoverage: 0.3,
     vista: 'desert_oasis',
     accentPrimary: ROYAL_GOLD,
     accentSecondary: EMERALD_TEAL,
     archStyle: 'desert_citadel',
-    plinthColor: '#5c3a21',
-    trimColor: '#9c6334',
-    soffitColor: '#3f2818',
-    shadowColor: '#3a2b42',
+    plinthColor: '#4a3a2b',
+    trimColor: '#785d40',
+    soffitColor: '#362a1f',
+    shadowColor: '#302b33',
     wallSurface: 'desert_masonry',
     floorSurface: 'mosaic_tile',
   };
@@ -1558,38 +1567,38 @@ export function createSkylineZenithMap(): MapDefinition {
   const boxes: MapBox[] = [];
   const stairs: StairSegment[] = [];
 
-  const WHITE_MARBLE = '#cfd7e3';
-  const MARBLE_TILE = '#bcc7d6';
-  const CHAMPAGNE_GOLD = '#ca8a04';
-  const ZEN_TURF = '#16a34a';
-  const SKY_GLASS = '#0284c7';
-  const TEAK_WOOD = '#8c5d34';
-  const HELI_SLATE = '#334155';
+  const WHITE_MARBLE = '#9aa1a8';
+  const MARBLE_TILE = '#858d96';
+  const CHAMPAGNE_GOLD = '#8c7546';
+  const ZEN_TURF = '#3c523b';
+  const SKY_GLASS = '#364d61';
+  const TEAK_WOOD = '#694e36';
+  const HELI_SLATE = '#313840';
 
   const theme: MapTheme = {
-    skyZenith: '#0369a1',
-    skyHorizon: '#bae6fd',
-    skyGround: '#e2e8f0',
-    sunColor: '#fff9eb',
-    sunDir: { x: 0.48, y: 0.72, z: 0.5 },
-    sunIntensity: 3.1,
-    hemiSky: '#93c5fd',
-    hemiGround: '#3b4a5e',
-    hemiIntensity: 1.36,
-    bounceColor: '#fde047',
-    bounceIntensity: 0.62,
-    fogColor: '#bae6fd',
-    fogDensity: 0.0017,
-    cloudColor: '#ffffff',
-    cloudCoverage: 0.56,
+    skyZenith: '#384859',
+    skyHorizon: '#919eab',
+    skyGround: '#6c7782',
+    sunColor: '#ebe5d8',
+    sunDir: { x: 0.48, y: 0.58, z: 0.5 },
+    sunIntensity: 2.55,
+    hemiSky: '#8c9dab',
+    hemiGround: '#323942',
+    hemiIntensity: 1.05,
+    bounceColor: '#9ca8b5',
+    bounceIntensity: 0.42,
+    fogColor: '#8b98a6',
+    fogDensity: 0.0044,
+    cloudColor: '#cfd6de',
+    cloudCoverage: 0.64,
     vista: 'skyline',
     accentPrimary: CHAMPAGNE_GOLD,
-    accentSecondary: ZEN_TURF,
+    accentSecondary: '#4d6652',
     archStyle: 'luxury_penthouse',
-    plinthColor: '#1e2633',
-    trimColor: '#374151',
-    soffitColor: '#19222e',
-    shadowColor: '#24344d',
+    plinthColor: '#21262e',
+    trimColor: '#3c434d',
+    soffitColor: '#1b2026',
+    shadowColor: '#232c38',
     wallSurface: 'veined_marble',
     floorSurface: 'veined_marble',
   };

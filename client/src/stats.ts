@@ -35,6 +35,7 @@ export interface LocalProfile {
   keybindSchemaVersion?: number;
   toggleCrouch: boolean;
   toggleAds: boolean;
+  hardcoreHud: boolean;
   selectedMap: MapIdOrRandom;
   customServerUrl: string;
   stats: {
@@ -80,6 +81,7 @@ export function loadProfile(): LocalProfile {
     keybindSchemaVersion: CURRENT_KEYBIND_SCHEMA_VERSION,
     toggleCrouch: false,
     toggleAds: false,
+    hardcoreHud: false,
     selectedMap: 'haven_coast',
     customServerUrl: '',
     stats: {
@@ -148,6 +150,7 @@ export function loadProfile(): LocalProfile {
       keybindSchemaVersion: CURRENT_KEYBIND_SCHEMA_VERSION,
       toggleCrouch: Boolean(parsed.toggleCrouch),
       toggleAds: Boolean(parsed.toggleAds),
+      hardcoreHud: Boolean(parsed.hardcoreHud),
       selectedMap:
         parsed.selectedMap === 'random' || isValidTacticalMapId(parsed.selectedMap)
           ? parsed.selectedMap

@@ -426,14 +426,36 @@ export function raycastPlayers(
       color: '',
     };
 
-    // 2. Torso box (shifted by 55% lean offset)
+    // 2. Torso box (narrower core chest plate carrier — shifted by 55% lean offset)
     const torsoX = p.pos.x + r.x * leanOff * 0.55;
     const torsoZ = p.pos.z + r.z * leanOff * 0.55;
     const legTop = p.pos.y + h * 0.44;
     const torsoBox: MapBox = {
       id: 'body',
-      min: { x: torsoX - 0.29, y: legTop, z: torsoZ - 0.29 },
-      max: { x: torsoX + 0.29, y: headBot, z: torsoZ + 0.29 },
+      min: { x: torsoX - 0.22, y: legTop, z: torsoZ - 0.22 },
+      max: { x: torsoX + 0.22, y: headBot, z: torsoZ + 0.22 },
+      material: 'concrete',
+      color: '',
+    };
+
+    // 2b. Left & Right Arm/Shoulder hitboxes (real 4-zone ballistics!)
+    const armBot = legTop + 0.08;
+    const armTop = headBot - 0.04;
+    const leftArmX = torsoX - r.x * 0.3;
+    const leftArmZ = torsoZ - r.z * 0.3;
+    const rightArmX = torsoX + r.x * 0.3;
+    const rightArmZ = torsoZ + r.z * 0.3;
+    const leftArmBox: MapBox = {
+      id: 'arm_l',
+      min: { x: leftArmX - 0.13, y: armBot, z: leftArmZ - 0.13 },
+      max: { x: leftArmX + 0.13, y: armTop, z: leftArmZ + 0.13 },
+      material: 'concrete',
+      color: '',
+    };
+    const rightArmBox: MapBox = {
+      id: 'arm_r',
+      min: { x: rightArmX - 0.13, y: armBot, z: rightArmZ - 0.13 },
+      max: { x: rightArmX + 0.13, y: armTop, z: rightArmZ + 0.13 },
       material: 'concrete',
       color: '',
     };
@@ -450,6 +472,8 @@ export function raycastPlayers(
     const checks: Array<{ zone: HitZone; b: MapBox }> = [
       { zone: 'head', b: headBox },
       { zone: 'body', b: torsoBox },
+      { zone: 'arms', b: leftArmBox },
+      { zone: 'arms', b: rightArmBox },
       { zone: 'legs', b: legsBox },
     ];
 
@@ -729,15 +753,62 @@ function findCeilingY(
 export interface MoveResult {
   movedDist: number;
   landedHard: boolean;
+  startedVault: boolean;
+}
+
+/**
+ * Checks if a waist-to-chest-high climbable obstacle ledge (0.52m..1.38m) stands directly ahead
+ * with clear headroom on top, returning the clean landing position for smooth tactical mantling.
+ */
+function findVaultTarget(
+  map: MapDefinition,
+  player: PlayerState,
+  radius: number
+): Vec3 | null {
+  const fwdX = -Math.sin(player.yaw);
+  const fwdZ = -Math.cos(player.yaw);
+  const standH = MATCH_RULES.PLAYER_HEIGHT_STAND;
+
+  for (const probeDist of [0.68, 0.92]) {
+    const tx = clamp(
+      player.pos.x + fwdX * probeDist,
+      map.bounds.minX + radius,
+      map.bounds.maxX - radius
+    );
+    const tz = clamp(
+      player.pos.z + fwdZ * probeDist,
+      map.bounds.minZ + radius,
+      map.bounds.maxZ - radius
+    );
+
+    let bestTopY = -Infinity;
+    for (const b of map.boxes) {
+      if (b.visualOnly || (b.tag && NON_WALKABLE_TAGS.has(b.tag))) continue;
+      if (tx + radius * 0.65 > b.min.x && tx - radius * 0.65 < b.max.x && tz + radius * 0.65 > b.min.z && tz - radius * 0.65 < b.max.z) {
+        const rise = b.max.y - player.pos.y;
+        if (rise >= MATCH_RULES.VAULT_MIN_HEIGHT && rise <= MATCH_RULES.VAULT_MAX_HEIGHT && b.max.y > bestTopY) {
+          bestTopY = b.max.y;
+        }
+      }
+    }
+
+    if (bestTopY === -Infinity) continue;
+    const ceilY = findCeilingY(map.boxes, tx, bestTopY, tz, radius);
+    if (ceilY - bestTopY < standH + 0.06) continue;
+    if (collidesHorizontally(map.boxes, tx, bestTopY, tz, radius, standH, map.stairs)) continue;
+    return { x: tx, y: bestTopY, z: tz };
+  }
+  return null;
 }
 
 /**
  * Advances Modern-Tactical player movement:
- * - Shift = Sprint (weapon lowered, faster rotation, sprint-to-fire delay)
+ * - Shift = Tactical Sprint (high-ready weapon carry, sprint-to-fire delay)
  * - Alt/C = Silent Walk (quiet footsteps, crisp aim)
  * - Ctrl = Crouch (lower height & tighter aim)
  * - Q/E = Tactical Lean (smooth camera + hitbox offset)
- * - Smooth step-up across all 4 staircases & crates
+ * - Space near waist/chest cover = Smooth Obstacle Vaulting / Mantling!
+ * - Zero-Jump seamless step-up across all staircases & curbs
  */
 export function movePlayer(
   map: MapDefinition,
@@ -750,6 +821,38 @@ export function movePlayer(
   // Always allow looking & lean/ADS updates smoothly even during freeze
   player.yaw = input.yaw;
   player.pitch = clamp(input.pitch, -1.48, 1.48);
+
+  // Active obstacle vault / mantle arc interpolation!
+  if (player.vaultTimer > 0 && player.vaultStartPos && player.vaultEndPos) {
+    player.vaultTimer = Math.max(0, player.vaultTimer - dt);
+    const dur = Math.max(0.05, player.vaultDuration || MATCH_RULES.VAULT_DURATION);
+    const t = clamp(1 - player.vaultTimer / dur, 0, 1);
+    const easeVert = t < 0.55 ? (t / 0.55) * (t / 0.55) * (3 - 2 * (t / 0.55)) : 1;
+    const easeHoriz = t * t * (3 - 2 * t);
+    const prevX = player.pos.x;
+    const prevZ = player.pos.z;
+    player.pos.x = lerp(player.vaultStartPos.x, player.vaultEndPos.x, easeHoriz);
+    player.pos.z = lerp(player.vaultStartPos.z, player.vaultEndPos.z, easeHoriz);
+    player.pos.y = lerp(player.vaultStartPos.y, player.vaultEndPos.y, easeVert) + Math.sin(t * Math.PI) * 0.14;
+    player.vel.x = 0;
+    player.vel.y = 0;
+    player.vel.z = 0;
+    player.isSprinting = false;
+    player.adsAmount = Math.max(0, player.adsAmount - dt * 8);
+    if (player.vaultTimer <= 0) {
+      player.pos.x = player.vaultEndPos.x;
+      player.pos.y = player.vaultEndPos.y;
+      player.pos.z = player.vaultEndPos.z;
+      player.onGround = true;
+      player.vaultStartPos = undefined;
+      player.vaultEndPos = undefined;
+    }
+    return {
+      movedDist: Math.hypot(player.pos.x - prevX, player.pos.z - prevZ),
+      landedHard: false,
+      startedVault: false,
+    };
+  }
 
   // Smooth crouch transition (prevent uncrouching into low ceiling or overhanging slab edge!)
   let targetCrouch = input.crouch ? 1 : 0;
@@ -824,7 +927,7 @@ export function movePlayer(
     player.vel.z = 0;
     player.isSprinting = false;
     player.isWalking = false;
-    return { movedDist: 0, landedHard: false };
+    return { movedDist: 0, landedHard: false, startedVault: false };
   }
 
   // Movement vector
@@ -873,17 +976,34 @@ export function movePlayer(
   const wishVx = (fwdX * f + rVec.x * rMove) * speed;
   const wishVz = (fwdZ * f + rVec.z * rMove) * speed;
 
-  // Crisp tactical acceleration & quick counter-strafe stop
-  const accel = player.onGround ? 18 : 4.5;
+  // Weighty realistic tactical ground acceleration & crisp counter-strafe braking
+  const isStopping = mag < 0.05;
+  const accel = player.onGround ? (isStopping ? 16.5 : 13.5) : 3.8;
   player.vel.x = lerp(player.vel.x, wishVx, Math.min(1, dt * accel));
   player.vel.z = lerp(player.vel.z, wishVz, Math.min(1, dt * accel));
-  if (mag < 0.05 && player.onGround && Math.hypot(player.vel.x, player.vel.z) < 0.08) {
+  if (isStopping && player.onGround && Math.hypot(player.vel.x, player.vel.z) < 0.08) {
     player.vel.x = 0;
     player.vel.z = 0;
   }
 
-  // Jump
+  // Vaulting / Mantling over waist-to-chest cover (Space + forward) OR normal Jump!
+  let startedVault = false;
   if (input.jump && player.onGround) {
+    const vaultTarget =
+      f > 0.3 && !input.crouch
+        ? findVaultTarget(map, player, MATCH_RULES.PLAYER_RADIUS)
+        : null;
+    if (vaultTarget) {
+      player.vaultDuration = MATCH_RULES.VAULT_DURATION;
+      player.vaultTimer = MATCH_RULES.VAULT_DURATION;
+      player.vaultStartPos = { ...player.pos };
+      player.vaultEndPos = vaultTarget;
+      player.onGround = false;
+      player.isSprinting = false;
+      player.adsAmount = 0;
+      startedVault = true;
+      return { movedDist: 0, landedHard: false, startedVault: true };
+    }
     player.vel.y = MATCH_RULES.JUMP_SPEED;
     player.onGround = false;
   }
@@ -1013,5 +1133,5 @@ export function movePlayer(
   player.pos.z = clamp(player.pos.z, map.bounds.minZ + radius, map.bounds.maxZ - radius);
 
   const movedDist = Math.hypot(player.pos.x - startX, player.pos.z - startZ);
-  return { movedDist, landedHard };
+  return { movedDist, landedHard, startedVault };
 }

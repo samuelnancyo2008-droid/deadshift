@@ -8,9 +8,10 @@ import {
 } from '../client/src/keybindings.js';
 
 describe('DEADSHIFT Customizable Keybindings', () => {
-  it('defines unique valid default bindings for all 23 actions (including weapon inspect KeyI)', () => {
-    expect(ALL_ACTION_IDS.length).toBe(23);
+  it('defines unique valid default bindings for all 24 actions (including KeyI inspect & KeyH hardcore HUD)', () => {
+    expect(ALL_ACTION_IDS.length).toBe(24);
     expect(DEFAULT_KEYBINDS.inspectWeapon).toBe('KeyI');
+    expect(DEFAULT_KEYBINDS.toggleHud).toBe('KeyH');
     const values = ALL_ACTION_IDS.map((id) => DEFAULT_KEYBINDS[id]);
     const unique = new Set(values);
     expect(unique.size).toBe(ALL_ACTION_IDS.length);

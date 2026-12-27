@@ -68,17 +68,17 @@ body,
   pointer-events: none;
 }
 
-/* TOP BAR — FORTNITE / VALORANT VIBRANT GLASS */
+/* TOP BAR — MODERN WARFARE / READY OR NOT MATTE TACTICAL COMMAND BAR */
 #aaa-topbar {
   position: relative;
   z-index: 2;
-  height: 66px;
+  height: 62px;
   padding: 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
-  background: linear-gradient(90deg, rgba(11, 22, 40, 0.76), rgba(14, 31, 56, 0.64), rgba(11, 22, 40, 0.76));
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  background: linear-gradient(90deg, rgba(10, 13, 18, 0.92), rgba(14, 19, 25, 0.86), rgba(10, 13, 18, 0.92));
   backdrop-filter: blur(12px);
   pointer-events: auto;
 }
@@ -90,32 +90,32 @@ body,
 }
 
 .brand-emblem {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-mono);
   font-weight: 900;
-  font-size: 15px;
-  color: #090d13;
-  background: linear-gradient(135deg, var(--amber-bright), #ea580c);
-  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+  font-size: 14px;
+  color: #0b0e13;
+  background: linear-gradient(135deg, #d99b38, #a36a1e);
+  border-radius: 3px;
 }
 
 .brand-wordmark {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 900;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.22em;
   line-height: 1;
-  color: #f8fafc;
+  color: #e6ebf0;
 }
 
 .brand-subtag {
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.18em;
-  color: var(--text-dim);
+  color: #8b98a8;
   margin-top: 3px;
 }
 
@@ -123,34 +123,35 @@ body,
   display: flex;
   align-items: center;
   height: 100%;
-  gap: 6px;
+  gap: 4px;
 }
 
 .nav-tab {
   position: relative;
   background: transparent;
-  border: none;
-  color: rgba(241, 245, 249, 0.84);
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 900;
-  letter-spacing: 0.12em;
-  padding: 9px 16px;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  color: rgba(203, 213, 225, 0.78);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding: 8px 14px;
+  border-radius: 3px;
   cursor: pointer;
-  transform: skewX(-8deg);
-  transition: color 0.14s ease, background 0.14s ease, transform 0.12s ease;
+  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
 }
 
 .nav-tab:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.24);
 }
 
 .nav-tab.active {
-  color: #09111e;
-  background: linear-gradient(135deg, #fde047 0%, #fbbf24 60%, #f59e0b 100%);
-  box-shadow: 0 4px 18px rgba(251, 191, 36, 0.45);
+  color: #f8fafc;
+  background: rgba(217, 155, 56, 0.18);
+  border-color: rgba(217, 155, 56, 0.65);
+  box-shadow: inset 0 -2px 0 #d99b38;
 }
 
 .nav-tab.active::after {
@@ -213,13 +214,14 @@ body,
 .podium-tag {
   position: absolute;
   transform: translate(-50%, -100%);
-  min-width: 154px;
-  max-width: 214px;
-  padding: 7px 12px;
-  border-radius: 9px;
-  background: linear-gradient(180deg, rgba(11, 23, 42, 0.86), rgba(9, 17, 32, 0.78));
-  border: 1.5px solid rgba(56, 189, 248, 0.52);
-  box-shadow: 0 8px 22px rgba(4, 12, 24, 0.42);
+  min-width: 152px;
+  max-width: 210px;
+  padding: 6px 11px;
+  border-radius: 3px;
+  background: rgba(11, 14, 19, 0.88);
+  border: 1px solid rgba(120, 145, 170, 0.42);
+  border-top: 2px solid #5d84a6;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(8px);
   text-align: center;
   pointer-events: auto;
@@ -227,7 +229,8 @@ body,
 }
 
 .podium-tag.podium-hero {
-  border-color: rgba(251, 191, 36, 0.85);
+  border-color: rgba(217, 155, 56, 0.55);
+  border-top-color: #d99b38;
   box-shadow: 0 8px 26px rgba(245, 158, 11, 0.28);
 }
 
@@ -604,56 +607,57 @@ body,
   color: #ffffff;
 }
 .mode-tile.active {
-  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
-  color: #061322;
-  box-shadow: 0 3px 12px rgba(56, 189, 248, 0.38);
+  background: rgba(217, 155, 56, 0.24);
+  border-color: rgba(217, 155, 56, 0.65);
+  color: #f8fafc;
 }
 
 /* FORTNITE MAP DISCOVERY CARD ABOVE PLAY BUTTON */
 .fn-map-card {
   width: 100%;
   padding: 0;
-  border: 2px solid rgba(255, 255, 255, 0.34);
-  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 5px;
   overflow: hidden;
-  background: rgba(11, 22, 38, 0.9);
+  background: rgba(11, 14, 19, 0.92);
   color: #ffffff;
   cursor: pointer;
   text-align: left;
-  box-shadow: 0 10px 26px rgba(4, 12, 26, 0.42);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
   transition: transform 0.12s ease, border-color 0.14s ease;
 }
 .fn-map-card:hover {
-  transform: translateY(-2px);
-  border-color: #fde047;
+  transform: translateY(-1px);
+  border-color: rgba(217, 155, 56, 0.8);
 }
 .fn-map-art {
-  height: 54px;
+  height: 48px;
   padding: 8px 11px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  background: linear-gradient(125deg, #0284c7, #38bdf8, #f59e0b);
+  background: linear-gradient(125deg, #233240, #405363, #8c6239);
 }
 .fn-map-code {
   font-family: var(--font-mono);
   font-size: 9.5px;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 0.1em;
   padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(7, 15, 28, 0.68);
-  color: #f8fafc;
+  border-radius: 2px;
+  background: rgba(9, 12, 16, 0.78);
+  color: #e2e8f0;
 }
 .fn-map-change {
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 900;
+  font-size: 9px;
+  font-weight: 800;
   letter-spacing: 0.08em;
   padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(253, 224, 71, 0.95);
-  color: #09111e;
+  border-radius: 2px;
+  background: rgba(18, 23, 30, 0.86);
+  border: 1px solid rgba(217, 155, 56, 0.65);
+  color: #e6c07b;
 }
 .fn-map-body {
   padding: 9px 12px;
@@ -696,45 +700,45 @@ body,
 
 .btn-deploy {
   width: 100%;
-  padding: 15px 24px;
-  border: 2px solid #fef08a;
-  border-radius: 10px;
+  padding: 14px 22px;
+  border: 1px solid rgba(217, 155, 56, 0.85);
+  border-radius: 4px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  background: linear-gradient(180deg, #fde047 0%, #facc15 52%, #f59e0b 100%);
-  color: #07101d;
-  transform: skewX(-6deg);
-  box-shadow: 0 12px 32px rgba(250, 204, 21, 0.44), inset 0 2px 0 rgba(255, 255, 255, 0.65);
-  transition: transform 0.1s ease, filter 0.14s ease;
+  background: linear-gradient(180deg, #c98c2e 0%, #9c661c 100%);
+  color: #f8fafc;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 240, 210, 0.35);
+  transition: transform 0.1s ease, filter 0.14s ease, border-color 0.14s ease;
 }
 .btn-deploy.is-ready-state {
-  border-color: #bbf7d0;
-  background: linear-gradient(180deg, #4ade80 0%, #22c55e 55%, #16a34a 100%);
-  box-shadow: 0 12px 32px rgba(34, 197, 94, 0.42);
+  border-color: rgba(74, 222, 128, 0.8);
+  background: linear-gradient(180deg, #2b7a4b 0%, #1c5735 100%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
 }
 .btn-deploy:hover {
-  transform: skewX(-6deg) translateY(-2px) scale(1.01);
-  filter: brightness(1.06);
+  transform: translateY(-1px);
+  filter: brightness(1.1);
 }
 .btn-deploy:active {
-  transform: skewX(-6deg) translateY(0);
+  transform: translateY(0);
 }
 #deploy-cta-label {
-  font-size: 22px;
+  font-family: var(--font-mono);
+  font-size: 18px;
   font-weight: 900;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.2em;
   line-height: 1.05;
 }
 #deploy-cta-sub {
-  margin-top: 3px;
+  margin-top: 4px;
   font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   opacity: 0.86;
 }
 
@@ -2187,3 +2191,99 @@ select:focus {
 .me-stat .v { font-family: var(--font-mono); font-size: 20px; font-weight: 900; color: var(--amber-bright); }
 .me-stat .k { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); }
 .match-end-btns { display: flex; gap: 12px; margin-top: 6px; }
+
+/* ========================================================================= */
+/* DEADSHIFT v9 — MILITARY 360° BEARING COMPASS & HARDCORE MINIMAL HUD MODE  */
+/* ========================================================================= */
+#hud-compass {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  z-index: 12;
+}
+.compass-viewport {
+  position: relative;
+  width: 340px;
+  height: 22px;
+  overflow: hidden;
+  background: linear-gradient(90deg, transparent, rgba(10, 14, 19, 0.72) 18%, rgba(10, 14, 19, 0.72) 82%, transparent);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+}
+.compass-caret {
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 8px;
+  color: #d99b38;
+  z-index: 2;
+}
+.compass-tape {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+}
+.compass-tick {
+  width: 36px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(203, 213, 225, 0.78);
+  letter-spacing: 0.04em;
+}
+.compass-tick.cardinal {
+  color: #f1f5f9;
+  font-weight: 900;
+  font-size: 11px;
+}
+.compass-tick.north {
+  color: #d99b38;
+}
+.compass-readout {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: rgba(226, 232, 240, 0.88);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.compass-sep { opacity: 0.45; }
+
+/* Push scoreboard bar cleanly below the new top 360° Military Compass */
+#top-bar { top: 44px !important; }
+#alive-strip { top: 102px !important; }
+#range-telemetry { top: 138px !important; }
+
+/* Hardcore / Minimal Milsim HUD Mode ([H] toggle!) */
+body.hardcore-hud #radar-wrap,
+body.hardcore-hud #top-bar,
+body.hardcore-hud #alive-strip,
+body.hardcore-hud #killfeed,
+body.hardcore-hud #crosshair,
+body.hardcore-hud .slots-bar {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.hardcore-hud .vitals-panel,
+body.hardcore-hud .ammo-panel {
+  background: rgba(9, 12, 16, 0.48);
+  border-color: rgba(148, 163, 184, 0.16);
+}

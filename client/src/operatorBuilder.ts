@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PlayerLoadout, TeamId } from '@deadshift/shared';
+import type { HitZone, PlayerLoadout, TeamId, Vec3 } from '@deadshift/shared';
 import type { DeadshiftAssetLoader } from './assetLoader.js';
 import type { MaterialLibrary } from './materials.js';
 import { buildDetailedWeapon, type BuiltWeaponModel } from './weaponBuilder.js';
@@ -40,6 +40,9 @@ export interface DetailedOperatorRig {
   currentAnimState: 'idle' | 'walk' | 'run';
   modelContainer: THREE.Group;
   shieldAura: THREE.Mesh;
+  deathProgress: number;
+  deathFallDirX: number;
+  deathFallDirZ: number;
 }
 
 function findMixamoBone(root: THREE.Object3D, suffix: string): THREE.Object3D | null {
@@ -325,6 +328,9 @@ export function createDetailedOperator(
       currentAnimState: 'idle',
       modelContainer,
       shieldAura,
+      deathProgress: 0,
+      deathFallDirX: 0,
+      deathFallDirZ: 1,
     };
   }
 
@@ -398,6 +404,9 @@ export function createDetailedOperator(
     currentAnimState: 'idle',
     modelContainer,
     shieldAura,
+    deathProgress: 0,
+    deathFallDirX: 0,
+    deathFallDirZ: 1,
   };
 }
 
@@ -417,8 +426,8 @@ export function applyMenuHeroStance(rig: DetailedOperatorRig): void {
 }
 
 /**
- * Advances live skeletal mocap animation (Idle/Walk/Run) + procedural tactical aim/lean/crouch
- * on the rigged Soldier.glb operator!
+ * Advances live skeletal mocap animation (Idle/Walk/Run) + procedural tactical aim/ADS/lean/crouch/flinch
+ * on the rigged Black Ops Soldier.glb operator!
  */
 export function updateOperatorPose(
   rig: DetailedOperatorRig,
@@ -429,7 +438,10 @@ export function updateOperatorPose(
     onGround: boolean;
     crouchAmount: number;
     leanAmount: number;
+    adsAmount?: number;
     pitch: number;
+    flinchTimer?: number;
+    lastHitZone?: HitZone;
     menuShowcase?: boolean;
     spawnProtected?: boolean;
   }
@@ -441,16 +453,25 @@ export function updateOperatorPose(
     onGround,
     crouchAmount,
     leanAmount,
+    adsAmount = 0,
     pitch,
+    flinchTimer = 0,
+    lastHitZone = 'body',
     menuShowcase,
     spawnProtected,
   } = params;
 
+  rig.deathProgress = 0;
+  rig.modelContainer.rotation.set(0, 0, 0);
   rig.shieldAura.visible = Boolean(spawnProtected && !menuShowcase);
   if (rig.shieldAura.visible) {
     const pulse = 0.14 + Math.sin(performance.now() * 0.012) * 0.06;
     (rig.shieldAura.material as THREE.MeshBasicMaterial).opacity = pulse;
   }
+
+  // Sharp ballistic hit-flinch impulse (head recoil vs torso/arm jolt!)
+  const flinchAmt = Math.min(1, flinchTimer / 0.14);
+  const flinchKick = Math.sin(flinchAmt * Math.PI);
 
   if (rig.isSkinnedGlb && rig.mixer) {
     // Smooth crossfade between Idle / Walk / Run skeletal motion capture clips
@@ -475,22 +496,27 @@ export function updateOperatorPose(
 
     rig.mixer.update(dt);
 
-    // Procedural crouch compression, Q/E tactical lean & aiming pitch on top of mocap pose!
-    rig.modelContainer.position.y = -crouchAmount * 0.44;
-    rig.modelContainer.position.x = leanAmount * 0.22;
+    // Procedural crouch compression, Q/E tactical lean, ADS shoulder-tuck & ballistic hit-flinch!
+    rig.modelContainer.position.y = -crouchAmount * 0.44 - adsAmount * 0.04;
+    rig.modelContainer.position.x = leanAmount * 0.24;
 
     if (rig.spineBone) {
-      rig.spineBone.rotation.z += leanAmount * 0.32;
+      rig.spineBone.rotation.z +=
+        leanAmount * 0.36 + (lastHitZone === 'arms' ? flinchKick * 0.22 : 0);
       if (!menuShowcase) {
-        rig.spineBone.rotation.x += -pitch * 0.35;
+        rig.spineBone.rotation.x +=
+          -pitch * 0.35 + adsAmount * 0.1 - flinchKick * (lastHitZone === 'head' ? 0.16 : 0.28);
+        rig.spineBone.rotation.y += adsAmount * 0.14;
       }
     }
     if (rig.headBone && !menuShowcase) {
-      rig.headBone.rotation.x += -pitch * 0.4;
+      rig.headBone.rotation.x +=
+        -pitch * 0.4 - flinchKick * (lastHitZone === 'head' ? 0.55 : 0.18);
+      rig.headBone.rotation.z += adsAmount * -0.14 + leanAmount * 0.12;
     }
 
     if (menuShowcase) {
-      // Gently pose elbows forward in Main Menu Hero Idle so arms frame the tactical rifle naturally!
+      // Gently pose elbows forward in Bunker Lobby Hero Idle so arms frame the tactical rifle naturally!
       if (rig.rightArmBone) {
         rig.rightArmBone.rotation.x += 0.42;
         rig.rightArmBone.rotation.z -= 0.28;
@@ -506,12 +532,14 @@ export function updateOperatorPose(
         rig.leftForeArmBone.rotation.x += 0.62;
       }
     } else {
-      // Combat aim weapon orientation (low-ready when sprinting, leveled forward when aiming/walking!)
+      // Combat aim weapon orientation (MW high-ready when sprinting, tight cheek-weld when ADS!)
       if (isSprinting) {
-        rig.weaponMount.position.set(-10.0, 3.0, 26.0);
-        rig.weaponMount.rotation.set(0.32, Math.PI + 0.48, -0.15);
+        rig.weaponMount.position.set(-8.5, 11.5, 25.0);
+        rig.weaponMount.rotation.set(-0.42, Math.PI + 0.52, -0.22);
       } else {
-        rig.weaponMount.position.set(-15.5, 9.0, 28.0);
+        const adsLift = adsAmount * 3.8;
+        const adsInX = adsAmount * 3.2;
+        rig.weaponMount.position.set(-15.5 + adsInX, 9.0 + adsLift, 28.0);
         rig.weaponMount.rotation.set(-pitch * 0.45, Math.PI, 0);
       }
     }
@@ -521,8 +549,9 @@ export function updateOperatorPose(
   // Fallback procedural animation while GLB streams in
   rig.hips.position.y = 0.92 - crouchAmount * 0.32;
   rig.upperBody.position.x = leanAmount * 0.3;
-  rig.upperBody.rotation.z = -leanAmount * 0.3;
-  rig.headGroup.rotation.x = pitch * 0.55;
+  rig.upperBody.rotation.z = -leanAmount * 0.32;
+  rig.upperBody.rotation.x = -flinchKick * 0.25;
+  rig.headGroup.rotation.x = pitch * 0.55 - flinchKick * 0.38;
   rig.weaponMount.rotation.x = pitch * 0.72;
   if (speed > 0.3 && onGround) {
     rig.stridePhase += dt * (isSprinting ? 14 : 9.5);
@@ -532,6 +561,51 @@ export function updateOperatorPose(
   } else {
     rig.leftThigh.rotation.x = crouchAmount * 0.65;
     rig.rightThigh.rotation.x = crouchAmount * 0.65;
+  }
+}
+
+/**
+ * Multi-phase physical directional Death-Fall collapse animation (replaces stiff instant 90° tipping!):
+ * Knee-buckle -> momentum collapse along lethal bullet impact vector -> ground settle with limb twist!
+ */
+export function updateOperatorDeathFall(
+  rig: DetailedOperatorRig,
+  dt: number,
+  yaw: number,
+  deathDir?: Vec3
+): void {
+  rig.shieldAura.visible = false;
+  if (rig.deathProgress === 0 && deathDir) {
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const lx = deathDir.x * cosY - deathDir.z * sinY;
+    const lz = deathDir.x * sinY + deathDir.z * cosY;
+    const len = Math.hypot(lx, lz) || 1;
+    rig.deathFallDirX = lx / len;
+    rig.deathFallDirZ = lz / len;
+  }
+  rig.deathProgress = Math.min(1, rig.deathProgress + dt / 0.56);
+  const p = rig.deathProgress;
+
+  const buckle = Math.min(1, p / 0.32);
+  const fallEase =
+    p < 0.86 ? Math.pow(p / 0.86, 1.85) : 1 - Math.sin(((p - 0.86) / 0.14) * Math.PI) * 0.04;
+
+  const fallBack = rig.deathFallDirZ >= 0 ? -1 : 1;
+  const sideBias = Math.max(-0.55, Math.min(0.55, rig.deathFallDirX));
+  rig.modelContainer.position.y = 0.15 * fallEase - buckle * 0.22 * (1 - fallEase);
+  rig.modelContainer.position.x = sideBias * 0.28 * fallEase;
+  rig.modelContainer.rotation.x = fallBack * (Math.PI * 0.49) * fallEase;
+  rig.modelContainer.rotation.z = sideBias * 0.42 * fallEase;
+  rig.modelContainer.rotation.y = sideBias * 0.35 * fallEase;
+
+  if (rig.spineBone) {
+    rig.spineBone.rotation.x = fallBack * 0.22 * fallEase;
+    rig.spineBone.rotation.z = sideBias * 0.25 * fallEase;
+  }
+  if (rig.headBone) {
+    rig.headBone.rotation.x = -fallBack * 0.28 * fallEase;
+    rig.headBone.rotation.y = sideBias * 0.45 * fallEase;
   }
 }
 

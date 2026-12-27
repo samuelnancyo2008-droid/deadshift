@@ -79,7 +79,7 @@ function createArchitecturalBoxGeo(
   return geo;
 }
 
-/** High-contrast 512x512 Valorant painted Bombsite ground stencil */
+/** Grounded Military Spray-Stenciled Bombsite Floor Marking (Modern Warfare / Ready or Not style) */
 function makeValorantBombsiteTexture(
   siteId: 'A' | 'B',
   floorLabel: string,
@@ -91,14 +91,12 @@ function makeValorantBombsiteTexture(
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, 512, 512);
 
-  ctx.fillStyle = 'rgba(10, 15, 24, 0.3)';
-  ctx.fillRect(24, 24, 464, 464);
-
-  ctx.strokeStyle = accentHex;
-  ctx.lineWidth = 14;
-  const arm = 86;
-  const p0 = 26;
-  const p1 = 486;
+  // Subtle weathered chalk/paint perimeter corners
+  ctx.strokeStyle = 'rgba(210, 170, 95, 0.58)';
+  ctx.lineWidth = 10;
+  const arm = 76;
+  const p0 = 28;
+  const p1 = 484;
   const corners: Array<[number, number, number, number]> = [
     [p0, p0, 1, 1],
     [p1, p0, -1, 1],
@@ -113,31 +111,29 @@ function makeValorantBombsiteTexture(
     ctx.stroke();
   }
 
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.74)';
-  ctx.lineWidth = 4;
-  ctx.setLineDash([18, 12]);
-  ctx.strokeRect(52, 52, 408, 408);
+  // Distressed military stencil dashed border
+  ctx.strokeStyle = 'rgba(205, 200, 190, 0.42)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([22, 16]);
+  ctx.strokeRect(56, 56, 400, 400);
   ctx.setLineDash([]);
 
-  ctx.fillStyle = 'rgba(10, 16, 26, 0.64)';
-  ctx.beginPath();
-  ctx.arc(256, 244, 108, 0, Math.PI * 2);
-  ctx.fill();
+  // Spray-painted tactical site stencil letter
+  ctx.fillStyle = 'rgba(20, 22, 26, 0.45)';
+  ctx.fillRect(156, 152, 200, 200);
   ctx.strokeStyle = accentHex;
-  ctx.lineWidth = 8;
-  ctx.stroke();
+  ctx.lineWidth = 5;
+  ctx.strokeRect(156, 152, 200, 200);
 
-  ctx.fillStyle = accentHex;
-  ctx.font = '900 156px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = 'rgba(232, 218, 188, 0.78)';
+  ctx.font = '900 144px "Consolas", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(siteId, 256, 248);
+  ctx.fillText(siteId, 256, 256);
 
-  ctx.fillStyle = accentHex;
-  ctx.fillRect(118, 384, 276, 42);
-  ctx.fillStyle = '#09101a';
-  ctx.font = '900 24px monospace';
-  ctx.fillText(`PLANT ZONE ${siteId} · ${floorLabel}`, 256, 406);
+  ctx.fillStyle = 'rgba(220, 212, 196, 0.72)';
+  ctx.font = '800 22px monospace';
+  ctx.fillText(`TARGET ZONE ${siteId} // ${floorLabel}`, 256, 404);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1252,34 +1248,40 @@ export function buildArchitecturalMap(
 
       if (b.isRadianite) {
         radianiteIdx++;
-        // Armored Titanium Corner Exo-Frame Posts + Heavy Top/Bottom Bumper Rails
+        // DEADSHIFT v9 — Grounded NATO Armored Steel-Banded Military Ordnance Crate (ZERO cartoon crystals!)
+        const natoOliveMat = new THREE.MeshStandardMaterial({
+          color: 0x3b4235,
+          roughness: 0.76,
+          metalness: 0.28,
+        });
+        const stencilAmberMat = new THREE.MeshStandardMaterial({
+          color: 0x8f6b32,
+          roughness: 0.68,
+          metalness: 0.22,
+        });
         for (const px of [-hx + 0.08, hx - 0.08]) {
           for (const pz of [-hz + 0.08, hz - 0.08]) {
-            addBox(0.2, sy + 0.05, 0.2, cx + px, cy, cz + pz, darkMetalMat, true);
+            addBox(0.18, sy + 0.04, 0.18, cx + px, cy, cz + pz, darkMetalMat, true);
           }
         }
-        addBox(sx + 0.08, 0.16, sz + 0.08, cx, b.max.y - 0.05, cz, darkMetalMat);
-        addBox(sx + 0.08, 0.16, sz + 0.08, cx, b.min.y + 0.08, cz, darkMetalMat);
+        addBox(sx + 0.06, 0.14, sz + 0.06, cx, b.max.y - 0.04, cz, darkMetalMat);
+        addBox(sx + 0.06, 0.14, sz + 0.06, cx, b.min.y + 0.07, cz, darkMetalMat);
 
-        // Glowing Teal Radianite Inner Energy Core + Horizontal Slotted Armor Louvers (True Valorant Look!)
-        addBox(sx + 0.025, sy * 0.52, sz * 0.52, cx, cy, cz, radianiteGlowMat);
-        addBox(sx * 0.52, sy * 0.52, sz + 0.025, cx, cy, cz, radianiteGlowMat);
-        addBox(sx + 0.036, sy * 0.18, sz * 0.24, cx, cy, cz, radianiteCoreMat);
-        addBox(sx * 0.24, sy * 0.18, sz + 0.036, cx, cy, cz, radianiteCoreMat);
-        // Armor louvers over glowing Radianite vents!
-        for (const ly of [-sy * 0.14, 0, sy * 0.14]) {
-          addBox(sx + 0.05, 0.045, sz * 0.56, cx, cy + ly, cz, darkMetalMat);
-          addBox(sx * 0.56, 0.045, sz + 0.05, cx, cy + ly, cz, darkMetalMat);
+        // Reinforced matte military olive-drab steel side armor panels + ribbed tie-down bands
+        addBox(sx + 0.02, sy * 0.68, sz * 0.72, cx, cy, cz, natoOliveMat);
+        addBox(sx * 0.72, sy * 0.68, sz + 0.02, cx, cy, cz, natoOliveMat);
+        for (const ly of [-sy * 0.18, sy * 0.18]) {
+          addBox(sx + 0.045, 0.055, sz + 0.045, cx, cy + ly, cz, darkMetalMat);
         }
-        // Top Radianite containment seal ring + corner tie-down latches
-        batch.addCylinder(Math.min(sx, sz) * 0.24, Math.min(sx, sz) * 0.27, 0.06, 12, cx, b.max.y + 0.03, cz, radianiteGlowMat);
-        batch.addCylinder(Math.min(sx, sz) * 0.14, Math.min(sx, sz) * 0.14, 0.075, 10, cx, b.max.y + 0.035, cz, radianiteCoreMat);
+        // Subtle NATO ordnance identification band & top cargo tie-down plate
+        addBox(sx + 0.03, 0.04, sz * 0.52, cx, b.max.y - 0.22, cz, stencilAmberMat);
+        addBox(sx * 0.52, 0.04, sz + 0.03, cx, b.max.y - 0.22, cz, stencilAmberMat);
+        addBox(sx * 0.44, 0.05, sz * 0.44, cx, b.max.y + 0.025, cz, darkMetalMat);
 
-        // Crisp RAD-0X identification plate on top edge
-        const radTex = makeCargoStencilTexture(`RAD-0${radianiteIdx}`, '#14b8a6');
+        const radTex = makeCargoStencilTexture(`NATO-0${radianiteIdx}`, '#a38246');
         const radMat = new THREE.MeshBasicMaterial({ map: radTex, transparent: true, depthWrite: false });
-        batch.addPlane(0.68, 0.34, cx, b.max.y - 0.16, cz + hz + 0.045, radMat);
-        batch.addPlane(0.68, 0.34, cx, b.max.y - 0.16, cz - hz - 0.045, radMat, { ry: Math.PI });
+        batch.addPlane(0.66, 0.32, cx, b.max.y - 0.22, cz + hz + 0.045, radMat);
+        batch.addPlane(0.66, 0.32, cx, b.max.y - 0.22, cz - hz - 0.045, radMat, { ry: Math.PI });
       } else {
         // Wrought-iron corner brackets + diagonal wooden cross-brace + steel straps!
         for (const px of [-hx + 0.04, hx - 0.04]) {
@@ -1326,7 +1328,7 @@ export function buildArchitecturalMap(
     const mat = new THREE.MeshBasicMaterial({
       map: decalTex,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.68,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,

@@ -747,4 +747,142 @@ describe('DEADSHIFT WERK 04 Map, Hardcore Bomb/Defuse Rules & Tactical Bot AI', 
     expect(def.armor).toBe(MATCH_RULES.PLAYER_MAX_ARMOR);
     expect(def.spawnProtectionTimer).toBeGreaterThan(2.5);
   });
+
+  it('v9: supports obstacle vaulting/mantling, tactical vs empty reload, 4-zone hitboxes & bot grenade evasion', () => {
+    const sim = new MatchSimulation({
+      mode: 'bomb_defuse',
+      mapId: 'werk_04',
+      botDifficulty: 'elite',
+      fillWithBots: false,
+      humans: [
+        { id: 'atk1', name: 'Alpha', team: 'attack' },
+        { id: 'def1', name: 'Bravo', team: 'defense' },
+      ],
+      seed: 9001,
+    });
+
+    // Advance past 2.0s freeze time
+    for (let i = 0; i < 130; i++) sim.step(1 / 60);
+    expect(sim.phase).toBe('live');
+
+    const atk = sim.players.find((p) => p.id === 'atk1')!;
+    const def = sim.players.find((p) => p.id === 'def1')!;
+
+    // 1. Tactical Reload (ammo > 0) vs Full Empty Dry Reload (ammo === 0)
+    atk.primaryAmmo = 12;
+    sim.setPlayerInput('atk1', idleInput({ reload: true }));
+    const tacSnap = sim.step(1 / 60);
+    const tacReloadEv = tacSnap.events.find((e) => e.type === 'reload');
+    expect(tacReloadEv?.type === 'reload' && tacReloadEv.isEmpty).toBe(false);
+    const tacDur = atk.reloadDuration;
+    expect(atk.isEmptyReload).toBe(false);
+
+    // Finish tactical reload, then trigger Empty Reload (ammo === 0)
+    sim.setPlayerInput('atk1', idleInput());
+    for (let i = 0; i < 160; i++) sim.step(1 / 60);
+    atk.primaryAmmo = 0;
+    sim.setPlayerInput('atk1', idleInput({ reload: true }));
+    const emptySnap = sim.step(1 / 60);
+    const emptyReloadEv = emptySnap.events.find((e) => e.type === 'reload');
+    expect(emptyReloadEv?.type === 'reload' && emptyReloadEv.isEmpty).toBe(true);
+    expect(atk.isEmptyReload).toBe(true);
+    expect(atk.reloadDuration).toBeGreaterThan(tacDur * 1.25);
+
+    // Finish empty reload
+    sim.setPlayerInput('atk1', idleInput());
+    for (let i = 0; i < 200; i++) sim.step(1 / 60);
+
+    // 2. 4-Zone Hitboxes: open lane (z=22 -> z=19.5), shoot right arm (x + 0.31) -> registers 'arms' with armored=false!
+    atk.pos = { x: 0.31, y: 0, z: 22 };
+    atk.yaw = 0;
+    atk.pitch = 0;
+    atk.adsAmount = 1;
+    atk.fireCooldown = 0;
+    def.pos = { x: 0, y: 0, z: 19.5 };
+    def.yaw = 0;
+    def.hp = 150;
+    def.armor = 50;
+    sim.setPlayerInput(
+      'atk1',
+      idleInput({ yaw: 0, pitch: -0.14, ads: true, fire: true, fireJustPressed: true })
+    );
+    const armSnap = sim.step(1 / 60);
+    const armBlood = armSnap.events.find((e) => e.type === 'blood');
+    expect(armBlood).toBeDefined();
+    if (armBlood && armBlood.type === 'blood') {
+      expect(armBlood.zone).toBe('arms');
+      expect(armBlood.armored).toBe(false);
+    }
+    expect(def.armor).toBe(50); // Arms bypass torso plate carrier!
+
+    // Shoot center chest -> registers 'body' with armored=true and absorbs into plate carrier!
+    atk.pos = { x: 0, y: 0, z: 22 };
+    atk.fireCooldown = 0;
+    sim.setPlayerInput(
+      'atk1',
+      idleInput({ yaw: 0, pitch: -0.14, ads: true, fire: true, fireJustPressed: true })
+    );
+    const bodySnap = sim.step(1 / 60);
+    const bodyBlood = bodySnap.events.find((e) => e.type === 'blood');
+    expect(bodyBlood).toBeDefined();
+    if (bodyBlood && bodyBlood.type === 'blood') {
+      expect(bodyBlood.zone).toBe('body');
+      expect(bodyBlood.armored).toBe(true);
+    }
+    expect(def.armor).toBeLessThan(50);
+
+    // 3. Obstacle Vaulting / Mantling over waist-high walkable crate (crate_s_west on werk_04: X -12.5..-10.5, Z 18.0..19.5, Y 0..1.25)
+    const crateBox = sim.map.boxes.find(
+      (b) => b.tag === 'crate' && b.max.y >= 0.7 && b.max.y <= 1.35 && b.min.y === 0
+    );
+    if (crateBox) {
+      atk.pos = {
+        x: (crateBox.min.x + crateBox.max.x) * 0.5,
+        y: 0,
+        z: crateBox.max.z + 0.52,
+      };
+      atk.vel = { x: 0, y: 0, z: 0 };
+      atk.onGround = true;
+      atk.yaw = 0; // looking toward -Z into the crate
+      sim.setPlayerInput('atk1', idleInput({ yaw: 0, moveForward: 1, jump: true }));
+      const vSnap = sim.step(1 / 60);
+      expect(vSnap.events.some((e) => e.type === 'vault')).toBe(true);
+      expect(atk.vaultTimer).toBeGreaterThan(0);
+
+      // Step 30 ticks (~0.5s) -> smoothly perched on top of crate!
+      sim.setPlayerInput('atk1', idleInput({ yaw: 0 }));
+      for (let i = 0; i < 32; i++) sim.step(1 / 60);
+      expect(atk.pos.y).toBeCloseTo(crateBox.max.y, 1);
+      expect(atk.onGround).toBe(true);
+    }
+
+    // 4. Tactical Bot Grenade Evasion: Elite bot sprints away from active HE grenade landing nearby!
+    const botSim = new MatchSimulation({
+      mode: 'team_deathmatch',
+      mapId: 'haven_coast',
+      botDifficulty: 'elite',
+      fillWithBots: true,
+      humans: [{ id: 'h1', name: 'Tester', team: 'attack' }],
+      seed: 9002,
+    });
+    for (let i = 0; i < 130; i++) botSim.step(1 / 60);
+    const bot = botSim.players.find((p) => p.isBot && p.alive)!;
+    const startPos = { ...bot.pos };
+    botSim.grenades.push({
+      id: 'test_he',
+      type: 'he',
+      ownerId: 'h1',
+      ownerTeam: bot.team === 'attack' ? 'defense' : 'attack',
+      pos: { x: startPos.x, y: startPos.y + 0.2, z: startPos.z + 1.5 },
+      vel: { x: 0, y: 0, z: 0 },
+      fuseTimer: 2.0,
+      bounces: 1,
+    });
+    for (let i = 0; i < 30; i++) botSim.step(1 / 60);
+    const distFromGrenade = Math.hypot(
+      bot.pos.x - startPos.x,
+      bot.pos.z - (startPos.z + 1.5)
+    );
+    expect(distFromGrenade).toBeGreaterThan(2.0);
+  });
 });

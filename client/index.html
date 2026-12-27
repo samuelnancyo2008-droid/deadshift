@@ -54,16 +54,16 @@
             <div class="brand-emblem">DS</div>
             <div>
               <div class="brand-wordmark">DEADSHIFT</div>
-              <div class="brand-subtag">NEXT-GEN 3v3 // 6 MAPS · SQUAD LOBBY</div>
+              <div class="brand-subtag">TACTICAL OPERATIONS // SPEC-OPS 3v3</div>
             </div>
           </div>
 
           <nav class="topbar-nav" role="tablist">
-            <button class="nav-tab active" data-nav="play">SPIELEN</button>
-            <button class="nav-tab" data-nav="gunsmith">SPIND / WAFFEN</button>
-            <button class="nav-tab" data-nav="maps">KARTEN (6)</button>
+            <button class="nav-tab active" data-nav="play">EINSATZ</button>
+            <button class="nav-tab" data-nav="gunsmith">WAFFENKAMMER</button>
+            <button class="nav-tab" data-nav="maps">SEKTOREN (6)</button>
             <button class="nav-tab" data-nav="range">SCHIESSSTAND</button>
-            <button class="nav-tab" data-nav="career">KARRIERE</button>
+            <button class="nav-tab" data-nav="career">AKTE</button>
             <button class="nav-tab" data-nav="options">OPTIONEN</button>
           </nav>
 
@@ -135,7 +135,7 @@
 
           <!-- Center-Bottom Subtle 3D Stage Hint -->
           <div class="stage-controls-bar">
-            <div class="stage-hint">3D-SQUAD-LOBBY · ZIEHEN ZUM DREHEN · [I] IM SPIEL: WAFFE INSPIZIEREN</div>
+            <div class="stage-hint">EINSATZBASIS · ZIEHEN ZUM DREHEN · [Q/E] LEHNEN · [H] HARDCORE-HUD · [I] INSPIZIEREN</div>
           </div>
 
           <!-- Bottom-Right Fortnite Discovery Card + Mode Switcher + Yellow SPIELEN! CTA -->
@@ -250,11 +250,11 @@
           <div class="map-discovery-shell">
             <div class="mds-header">
               <div>
-                <div class="rail-kicker">FORTNITE DISCOVERY · KOMPETITIVER MAP-POOL</div>
-                <h2 class="mds-title">EINSATZKARTE WÄHLEN (6 ULTRA-HD ARENEN)</h2>
+                <div class="rail-kicker">EINSATZGEBIETE · TAKTISCHER SEKTOR-POOL</div>
+                <h2 class="mds-title">EINSATZORT WÄHLEN (6 SEKTOREN)</h2>
               </div>
               <button id="btn-maps-back" class="btn btn-amber btn-sm" type="button">
-                ZURÜCK ZUR SQUAD-LOBBY →
+                ZURÜCK ZUR EINSATZBASIS →
               </button>
             </div>
             <div id="map-discovery-grid" class="discovery-grid"></div>
@@ -381,6 +381,10 @@
                     <input id="m-inp-ch-dyn" type="checkbox" checked />
                     <span>Dynamisch</span>
                   </label>
+                  <label class="check-row">
+                    <input id="m-inp-hardcore-hud" type="checkbox" />
+                    <span>Hardcore-HUD [H]</span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -482,6 +486,19 @@
       <!-- IN-GAME HARDCORE HUD                                              -->
       <!-- ================================================================= -->
       <div id="game-hud" class="hidden">
+        <!-- Top-Center Military 360° Bearing Compass Strip -->
+        <div id="hud-compass">
+          <div class="compass-viewport">
+            <div class="compass-caret">▼</div>
+            <div id="compass-tape" class="compass-tape"></div>
+          </div>
+          <div class="compass-readout">
+            <span id="compass-deg">000° N</span>
+            <span class="compass-sep">·</span>
+            <span id="compass-callout">SEKTOR</span>
+          </div>
+        </div>
+
         <!-- Top-Left: Floor-Aware Radar (Teammates & Bomb ONLY) -->
         <div id="radar-wrap">
           <canvas id="radar-canvas" width="168" height="168"></canvas>
@@ -724,6 +741,10 @@
               <label class="check-row">
                 <input id="inp-ch-dyn" type="checkbox" checked />
                 <span>Dynamisch bei Bewegung / Rückstoß</span>
+              </label>
+              <label class="check-row">
+                <input id="inp-hardcore-hud" type="checkbox" />
+                <span>Hardcore-HUD (Minimal · [H])</span>
               </label>
             </div>
           </div>

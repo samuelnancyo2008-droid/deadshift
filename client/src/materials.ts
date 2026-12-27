@@ -8,13 +8,13 @@ export interface PBRTextureSet {
   roughnessMap: THREE.DataTexture;
 }
 
-/** Animated GLSL Stylized Valorant / Fortnite Water Shader with dual-layer Voronoi caustics & Fresnel glint */
+/** Animated GLSL Photorealistic Water Surface with dual-layer caustics & subtle specular wave glint */
 export const StylizedWaterShader = {
   uniforms: {
     uTime: { value: 0 },
-    uShallowColor: { value: new THREE.Color('#22d3ee') },
-    uDeepColor: { value: new THREE.Color('#0369a1') },
-    uFoamColor: { value: new THREE.Color('#e0f2fe') },
+    uShallowColor: { value: new THREE.Color('#2c4a52') },
+    uDeepColor: { value: new THREE.Color('#0f2029') },
+    uFoamColor: { value: new THREE.Color('#94a3b0') },
     uScale: { value: 1.0 },
   },
   vertexShader: /* glsl */ `
@@ -67,15 +67,15 @@ export const StylizedWaterShader = {
       float rimFoam = smoothstep(0.085, 0.015, edgeDist);
       float depthMix = smoothstep(0.0, 0.35, edgeDist);
 
-      vec3 col = mix(uShallowColor, uDeepColor, depthMix * 0.65);
-      col += uFoamColor * caustics * 0.46;
-      col = mix(col, uFoamColor, rimFoam * 0.72);
+      vec3 col = mix(uShallowColor, uDeepColor, depthMix * 0.72);
+      col += uFoamColor * caustics * 0.16;
+      col = mix(col, uFoamColor, rimFoam * 0.28);
 
-      // Animated sunlit specular sparkle
-      float sparkle = smoothstep(0.91, 0.99, sin(p.x * 5.2 + uTime * 2.1) * cos(p.y * 4.8 - uTime * 1.7));
-      col += vec3(1.0, 0.98, 0.9) * sparkle * 0.55;
+      // Subtle photorealistic sunlight wave glint
+      float sparkle = smoothstep(0.94, 0.995, sin(p.x * 5.8 + uTime * 1.9) * cos(p.y * 5.1 - uTime * 1.5));
+      col += vec3(0.92, 0.9, 0.84) * sparkle * 0.34;
 
-      gl_FragColor = vec4(col, 0.92);
+      gl_FragColor = vec4(col, 0.94);
     }
   `,
 };
@@ -123,10 +123,13 @@ export class MaterialLibrary {
   public readonly patchAttack: THREE.MeshStandardMaterial;
   public readonly patchDefense: THREE.MeshStandardMaterial;
 
-  // Bullet-hole decals, blood splatters, Black Ops Spec-Ops materials & hazard trim
+  // Bullet-hole decals, blast scorch marks, blood splatters, Real-Steel engravings & Spec-Ops materials
   public readonly bulletHoleConcrete: THREE.MeshBasicMaterial;
   public readonly bulletHoleMetal: THREE.MeshBasicMaterial;
   public readonly bulletHoleWood: THREE.MeshBasicMaterial;
+  public readonly bulletHoleGlass: THREE.MeshBasicMaterial;
+  public readonly scorchDecal: THREE.MeshBasicMaterial;
+  public readonly gunEngravingMat: THREE.MeshStandardMaterial;
   public readonly bloodDecals: THREE.MeshBasicMaterial[];
   public readonly sleeveMultiCamAttack: THREE.MeshStandardMaterial;
   public readonly sleeveMultiCamDefense: THREE.MeshStandardMaterial;
@@ -151,42 +154,42 @@ export class MaterialLibrary {
     const fabric = this.sets.get('cordura')!;
 
     this.gunmetal = new THREE.MeshStandardMaterial({
-      color: 0x363e48,
+      color: 0x2f3640,
       normalMap: brushed.normalMap,
-      normalScale: new THREE.Vector2(0.14, 0.14),
+      normalScale: new THREE.Vector2(0.18, 0.18),
       roughnessMap: brushed.roughnessMap,
-      roughness: 0.34,
-      metalness: 0.9,
-      envMapIntensity: 1.35,
+      roughness: 0.27,
+      metalness: 0.92,
+      envMapIntensity: 1.48,
     });
 
     this.parkerizedSteel = new THREE.MeshStandardMaterial({
-      color: 0x1a1f26,
+      color: 0x161b21,
       normalMap: brushed.normalMap,
-      normalScale: new THREE.Vector2(0.1, 0.1),
+      normalScale: new THREE.Vector2(0.14, 0.14),
       roughnessMap: brushed.roughnessMap,
-      roughness: 0.38,
-      metalness: 0.88,
-      envMapIntensity: 1.3,
+      roughness: 0.31,
+      metalness: 0.9,
+      envMapIntensity: 1.42,
     });
 
     this.anodizedDark = new THREE.MeshStandardMaterial({
-      color: 0x1e232b,
+      color: 0x191e25,
       normalMap: brushed.normalMap,
-      normalScale: new THREE.Vector2(0.1, 0.1),
+      normalScale: new THREE.Vector2(0.13, 0.13),
       roughnessMap: brushed.roughnessMap,
-      roughness: 0.36,
-      metalness: 0.86,
-      envMapIntensity: 1.25,
+      roughness: 0.29,
+      metalness: 0.89,
+      envMapIntensity: 1.38,
     });
 
     this.anodizedSlate = new THREE.MeshStandardMaterial({
-      color: 0x2e3641,
+      color: 0x28303a,
       normalMap: brushed.normalMap,
-      normalScale: new THREE.Vector2(0.12, 0.12),
-      roughness: 0.32,
-      metalness: 0.88,
-      envMapIntensity: 1.35,
+      normalScale: new THREE.Vector2(0.15, 0.15),
+      roughness: 0.26,
+      metalness: 0.91,
+      envMapIntensity: 1.46,
     });
 
     this.cerakoteFDE = new THREE.MeshStandardMaterial({
@@ -250,11 +253,11 @@ export class MaterialLibrary {
       metalness: 0.94,
     });
 
-    // Use MeshBasicMaterial (ZERO opaque IBL RoomEnvironment mirror reflection & zero GTAO normal-buffer occlusion!)
+    // Realistic anti-reflective multi-coated optical lens glass (subtle emerald-amber sheen, 100% clear sight!)
     this.scopeGlass = new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
+      color: 0x74b8a8,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.09,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
@@ -390,9 +393,12 @@ export class MaterialLibrary {
       roughness: 0.35,
     });
 
-    this.bulletHoleConcrete = this.makeBulletHoleMaterial('#111418', '#7d858e');
-    this.bulletHoleMetal = this.makeBulletHoleMaterial('#090b0d', '#cbd5e1');
-    this.bulletHoleWood = this.makeBulletHoleMaterial('#1e140b', '#a47949');
+    this.bulletHoleConcrete = this.makeBulletHoleMaterial('#0e1013', '#8c8982', 'concrete');
+    this.bulletHoleMetal = this.makeBulletHoleMaterial('#07090b', '#cbd5e1', 'metal');
+    this.bulletHoleWood = this.makeBulletHoleMaterial('#1a1109', '#946d44', 'wood');
+    this.bulletHoleGlass = this.makeGlassShatterMaterial();
+    this.scorchDecal = this.makeScorchDecalMaterial();
+    this.gunEngravingMat = this.makeGunEngravingMaterial();
     this.bloodDecals = [
       this.makeBloodSplatterMaterial(11),
       this.makeBloodSplatterMaterial(37),
@@ -456,17 +462,17 @@ export class MaterialLibrary {
     return this.ownedMaterials.has(mat);
   }
 
-  /** Creates a bright sunlit sky + warm bounce IBL environment map for crisp Fortnite/Valorant PBR reflections */
+  /** Creates a realistic neutral-daylight tactical IBL environment map for authentic PBR metal & wet reflections */
   public buildIndustrialEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     const envScene = new RoomEnvironment();
     envScene.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshBasicMaterial) {
-        obj.material.color.multiply(new THREE.Color(1.05, 1.08, 1.15));
+        obj.material.color.multiply(new THREE.Color(0.88, 0.9, 0.94));
       }
     });
-    const rt = pmrem.fromScene(envScene, 0.035);
+    const rt = pmrem.fromScene(envScene, 0.042);
     pmrem.dispose();
     return rt.texture;
   }
@@ -593,51 +599,66 @@ export class MaterialLibrary {
   }
 
   private buildSurfaceSets(): void {
-    // 1. Clean High-Contrast Architectural Stone / Concrete Panels — 512x512
+    // 1. Photorealistic Weathered Poured Concrete (Pores, Hairline Cracks, Rain Streaks & Dust!) — 512x512
     this.sets.set(
       'concrete',
-      this.generatePBRSet(512, 1.35, (x, y, s) => {
+      this.generatePBRSet(512, 1.65, (x, y, s) => {
         const n1 = this.fbm(x * 0.015, y * 0.015);
-        const n2 = this.fbm(x * 0.05, y * 0.05);
+        const n2 = this.fbm(x * 0.065, y * 0.065);
+        const pores = this.fbm(x * 0.24, y * 0.24);
+        const crackNoise = this.fbm(x * 0.022 + 9.4, y * 0.022 + 3.1);
+        const isCrack = Math.abs(crackNoise - 0.5) < 0.011 && n1 > 0.42;
+        const rainStreak = this.fbm(x * 0.11, y * 0.008) > 0.63 ? 0.09 : 0;
         const panelX = Math.floor(x / (s / 2));
         const panelY = Math.floor(y / (s / 2));
-        const panelShift = ((panelX * 3 + panelY * 5) % 3 - 1) * 0.035;
-        let h = 0.56 + (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.07;
-        let rough = 0.78 + (n1 - 0.5) * 0.12;
+        const panelShift = ((panelX * 3 + panelY * 5) % 3 - 1) * 0.04;
+        let h = 0.54 + (n1 - 0.5) * 0.2 + (n2 - 0.5) * 0.1 + (pores < 0.26 ? -0.18 : 0);
+        let rough = 0.84 + (n2 - 0.5) * 0.14;
 
         const seamH = y < 4 || Math.abs(y - s / 2) < 3 || y > s - 4;
         const seamV = x < 3 || Math.abs(x - s / 2) < 3 || x > s - 3;
         if (seamH || seamV) {
-          h -= 0.34;
-          rough = 0.94;
+          h -= 0.36;
+          rough = 0.96;
         }
-        const lum = Math.max(0.45, Math.min(0.98, 0.86 + panelShift + (h - 0.56) * 0.48));
-        return { r: lum, g: lum, b: lum, h, rough };
+        if (isCrack) {
+          h = 0.12;
+          rough = 0.97;
+        }
+        const lum = Math.max(
+          0.3,
+          Math.min(0.92, (isCrack ? 0.36 : 0.78 + panelShift - rainStreak) + (h - 0.54) * 0.45)
+        );
+        return { r: lum * 0.99, g: lum * 0.98, b: lum * 0.95, h, rough };
       })
     );
 
-    // 2. High-Contrast Architectural Plaza Floor Tiles — 512x512
+    // 2. Photorealistic Cracked Concrete / Weathered Slabs with Damp Grime & Dust — 512x512
     this.sets.set(
       'concrete_floor',
-      this.generatePBRSet(512, 1.25, (x, y, s) => {
-        const n1 = this.fbm(x * 0.02, y * 0.02);
+      this.generatePBRSet(512, 1.55, (x, y, s) => {
+        const n1 = this.fbm(x * 0.018, y * 0.018);
+        const grit = this.fbm(x * 0.14, y * 0.14);
+        const puddle = this.fbm(x * 0.012 + 4.3, y * 0.012 + 1.8);
+        const isDamp = puddle > 0.62;
+        const dampAmt = isDamp ? Math.min(1, (puddle - 0.62) * 4.5) : 0;
         const tileSize = s / 4;
         const gx = x % tileSize;
         const gy = y % tileSize;
         const joint = gx < 3.5 || gy < 3.5;
-        const bevel = !joint && (gx < 6.5 || gy < 6.5 || gx > tileSize - 3.5 || gy > tileSize - 3.5);
-        let h = 0.54 + (n1 - 0.5) * 0.12;
-        if (joint) h -= 0.36;
-        else if (bevel) h -= 0.08;
+        const crack = Math.abs(this.fbm(x * 0.03 + 1.2, y * 0.03 + 7.5) - 0.5) < 0.01;
+        let h = 0.54 + (n1 - 0.5) * 0.16 + (grit - 0.5) * 0.1 * (1 - dampAmt * 0.7);
+        if (joint) h -= 0.38;
+        if (crack) h -= 0.28;
         const tx = Math.floor(x / tileSize);
         const ty = Math.floor(y / tileSize);
-        const tileTone = (((tx * 7 + ty * 13) % 5) - 2) * 0.026;
-        const rough = joint ? 0.95 : 0.64 + (n1 - 0.5) * 0.14;
+        const tileTone = (((tx * 7 + ty * 13) % 5) - 2) * 0.035;
+        const rough = joint ? 0.96 : (0.8 + (grit - 0.5) * 0.12) * (1 - dampAmt) + 0.14 * dampAmt;
         const lum = Math.max(
-          0.42,
-          Math.min(0.98, (joint ? 0.52 : 0.87 + tileTone) + (h - 0.54) * 0.36)
+          0.32,
+          Math.min(0.92, (joint ? 0.4 : crack ? 0.42 : 0.78 + tileTone) * (1 - dampAmt * 0.24) + (h - 0.54) * 0.34)
         );
-        return { r: lum, g: lum, b: lum, h, rough };
+        return { r: lum * 0.98, g: lum * 0.98, b: lum * 0.96, h, rough };
       })
     );
 
@@ -658,21 +679,30 @@ export class MaterialLibrary {
       })
     );
 
-    // 4. Sleek Brushed Architectural Metal Panels — 256x256
+    // 4. Weathered Brushed Tactical Steel with Edge Rust & Rivets — 256x256
     this.sets.set(
       'metal',
-      this.generatePBRSet(256, 1.25, (x, y, s) => {
+      this.generatePBRSet(256, 1.45, (x, y, s) => {
         const brush = this.fbm(x * 0.015, y * 0.28);
+        const rustN = this.fbm(x * 0.045 + 3.2, y * 0.045 + 8.1);
+        const nearEdge = x < 24 || y < 24 || x > s - 25 || y > s - 25;
+        const rustAmt = nearEdge && rustN > 0.54 ? Math.min(1, (rustN - 0.54) * 3.8) : 0;
         const groove = x < 4 || y < 4 || x > s - 5 || y > s - 5;
         const rivet =
           (x > 10 && x < 18 && (y > 10 && y < 18 || y > s - 19 && y < s - 11)) ||
           (x > s - 19 && x < s - 11 && (y > 10 && y < 18 || y > s - 19 && y < s - 11));
-        let h = 0.52 + (brush - 0.5) * 0.12;
-        if (groove) h -= 0.28;
-        if (rivet) h += 0.2;
-        const rough = groove ? 0.72 : 0.34 + (brush - 0.5) * 0.12;
-        const lum = Math.max(0.45, Math.min(0.98, 0.84 + (h - 0.52) * 0.55));
-        return { r: lum, g: lum, b: lum, h, rough };
+        let h = 0.52 + (brush - 0.5) * 0.14 - rustAmt * 0.12;
+        if (groove) h -= 0.3;
+        if (rivet) h += 0.22;
+        const rough = groove ? 0.82 : Math.min(0.92, 0.32 + (brush - 0.5) * 0.12 + rustAmt * 0.52);
+        const lum = Math.max(0.36, Math.min(0.92, 0.78 + (h - 0.52) * 0.52));
+        return {
+          r: Math.min(1, lum * (1 - rustAmt * 0.18) + rustAmt * 0.26),
+          g: Math.max(0.18, lum * (1 - rustAmt * 0.52) + rustAmt * 0.09),
+          b: Math.max(0.14, lum * (1 - rustAmt * 0.68)),
+          h,
+          rough,
+        };
       })
     );
 
@@ -894,24 +924,31 @@ export class MaterialLibrary {
       })
     );
 
-    // V4. Rain-Slick Cyber Rooftop Asphalt with Specular Puddles & Aggregate Grit (NEO SHIBUYA Floors)
+    // V4. Photorealistic Cracked Rain-Slick Asphalt with Mirror Puddles & Dry Tar Grit (512x512 PBR!)
     this.sets.set(
       'wet_asphalt',
-      this.generatePBRSet(512, 1.48, (x, y, s) => {
-        const puddleNoise = this.fbm(x * 0.011 + 2.1, y * 0.011 + 4.7);
-        const grit = this.fbm(x * 0.16, y * 0.16);
+      this.generatePBRSet(512, 1.72, (x, y, s) => {
+        const puddleNoise = this.fbm(x * 0.01 + 2.1, y * 0.01 + 4.7);
+        const grit = this.fbm(x * 0.2, y * 0.2);
+        const crackN = this.fbm(x * 0.025 + 6.3, y * 0.025 + 1.9);
+        const isCrack = Math.abs(crackN - 0.5) < 0.012;
         const slabLine = x % (s / 2) < 4.5 || y % (s / 2) < 4.5;
-        const tarSeal = !slabLine && (x % (s / 2) < 8 || y % (s / 2) < 8);
-        const isWet = puddleNoise > 0.52 && !slabLine;
-        const wetStrength = isWet ? Math.min(1, (puddleNoise - 0.52) * 5.0) : 0;
-        const h = slabLine ? 0.15 : 0.5 + (grit - 0.5) * 0.24 * (1 - wetStrength * 0.85);
-        const rough = slabLine ? 0.92 : tarSeal ? 0.34 : 0.85 * (1 - wetStrength) + 0.09 * wetStrength;
-        const lum = slabLine
-          ? 0.28
+        const tarSeal = !slabLine && (x % (s / 2) < 8.5 || y % (s / 2) < 8.5);
+        const isWet = puddleNoise > 0.51 && !slabLine;
+        const wetStrength = isWet ? Math.min(1, (puddleNoise - 0.51) * 5.8) : 0;
+        const h = slabLine || isCrack ? 0.12 : 0.5 + (grit - 0.5) * 0.3 * (1 - wetStrength * 0.92);
+        const rough =
+          slabLine || isCrack
+            ? 0.94
+            : tarSeal
+              ? 0.28
+              : 0.9 * (1 - wetStrength) + 0.05 * wetStrength;
+        const lum = slabLine || isCrack
+          ? 0.22
           : tarSeal
-            ? 0.42
-            : (0.78 + (grit - 0.5) * 0.18) * (1 - wetStrength * 0.24);
-        return { r: lum * 0.93, g: lum * 0.98, b: Math.min(1, lum * 1.08), h, rough };
+            ? 0.34
+            : (0.7 + (grit - 0.5) * 0.2) * (1 - wetStrength * 0.3);
+        return { r: lum * 0.95, g: lum * 0.97, b: Math.min(1, lum * 1.03), h, rough };
       })
     );
 
@@ -1103,16 +1140,24 @@ export class MaterialLibrary {
       })
     );
 
-    // V12. Deep Corrugated Shipping Container Steel (All Maps' Tactical Containers!)
+    // V12. Weathered Corrugated Shipping Container Steel with Rust Oxidation & Chipped Paint!
     this.sets.set(
       'container_corrugated',
-      this.generatePBRSet(512, 2.2, (x, y, s) => {
+      this.generatePBRSet(512, 2.3, (x, y, s) => {
         const wave = Math.sin((x / s) * Math.PI * 2 * 14);
         const frame = y < 18 || y > s - 19 || x < 14 || x > s - 15;
         const wear = this.fbm(x * 0.04, y * 0.04);
-        const h = frame ? 0.74 : 0.5 + wave * 0.34;
-        const lum = frame ? 0.72 : 0.76 + wave * 0.22 + (wear - 0.5) * 0.1;
-        return { r: lum, g: lum, b: lum, h, rough: frame ? 0.52 : 0.42 + (1 - Math.abs(wave)) * 0.2 };
+        const rustN = this.fbm(x * 0.032 + 5.1, y * 0.02 + 2.4);
+        const rust = (y > s - 70 || frame) && rustN > 0.52 ? Math.min(1, (rustN - 0.52) * 3.6) : 0;
+        const h = frame ? 0.74 : 0.5 + wave * 0.34 - rust * 0.1;
+        const lum = frame ? 0.66 : 0.72 + wave * 0.2 + (wear - 0.5) * 0.14;
+        return {
+          r: Math.min(1, lum * (1 - rust * 0.2) + rust * 0.28),
+          g: Math.max(0.15, lum * (1 - rust * 0.55) + rust * 0.09),
+          b: Math.max(0.12, lum * (1 - rust * 0.72)),
+          h,
+          rough: frame ? 0.58 : Math.min(0.94, 0.44 + (1 - Math.abs(wave)) * 0.2 + rust * 0.42),
+        };
       })
     );
 
@@ -1323,26 +1368,135 @@ export class MaterialLibrary {
     return val;
   }
 
-  private makeBulletHoleMaterial(core: string, rim: string): THREE.MeshBasicMaterial {
+  private makeBulletHoleMaterial(
+    core: string,
+    rim: string,
+    kind: 'concrete' | 'metal' | 'wood' = 'concrete'
+  ): THREE.MeshBasicMaterial {
     const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 64;
+    c.width = 128;
+    c.height = 128;
     const ctx = c.getContext('2d')!;
-    const grad = ctx.createRadialGradient(32, 32, 3, 32, 32, 26);
-    grad.addColorStop(0, core);
-    grad.addColorStop(0.35, core);
-    grad.addColorStop(0.55, rim);
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 64, 64);
-    // Subtle fracture rays
-    ctx.strokeStyle = core;
+
+    if (kind === 'concrete') {
+      // Pulverized outer concrete dust ring + recessed dark jagged impact crater
+      const dust = ctx.createRadialGradient(64, 64, 10, 64, 64, 54);
+      dust.addColorStop(0, core);
+      dust.addColorStop(0.28, '#1a1c20');
+      dust.addColorStop(0.55, rim);
+      dust.addColorStop(0.82, 'rgba(140, 136, 128, 0.32)');
+      dust.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = dust;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#181a1e';
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + (i % 2) * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(64, 64);
+        ctx.lineTo(64 + Math.cos(a) * (28 + (i % 3) * 10), 64 + Math.sin(a) * (28 + (i % 3) * 10));
+        ctx.stroke();
+      }
+    } else if (kind === 'metal') {
+      // Scorched gunpowder ring + shiny curled steel entry burr
+      const scorch = ctx.createRadialGradient(64, 64, 6, 64, 64, 46);
+      scorch.addColorStop(0, '#040507');
+      scorch.addColorStop(0.32, '#0a0c10');
+      scorch.addColorStop(0.46, '#d8e0ea');
+      scorch.addColorStop(0.62, 'rgba(18, 20, 24, 0.65)');
+      scorch.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = scorch;
+      ctx.fillRect(0, 0, 128, 128);
+    } else {
+      // Jagged wood entry hole with directional splinter grain streaks
+      const wood = ctx.createRadialGradient(64, 64, 6, 64, 64, 42);
+      wood.addColorStop(0, core);
+      wood.addColorStop(0.35, '#2b1b0e');
+      wood.addColorStop(0.62, rim);
+      wood.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = wood;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#b48a5a';
+      ctx.lineWidth = 2;
+      for (let i = -3; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(64 - 28, 64 + i * 5);
+        ctx.lineTo(64 + 28, 64 + i * 5 + (i % 2) * 3);
+        ctx.stroke();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+  }
+
+  /** Spiderweb shattered bullet hole decal on glass surfaces */
+  private makeGlassShatterMaterial(): THREE.MeshBasicMaterial {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, 128, 128);
+    ctx.fillStyle = 'rgba(15, 22, 28, 0.72)';
+    ctx.beginPath();
+    ctx.arc(64, 64, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(226, 238, 245, 0.82)';
     ctx.lineWidth = 1.6;
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.25;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + (i % 3) * 0.12;
       ctx.beginPath();
-      ctx.moveTo(32, 32);
-      ctx.lineTo(32 + Math.cos(a) * 20, 32 + Math.sin(a) * 20);
+      ctx.moveTo(64 + Math.cos(a) * 8, 64 + Math.sin(a) * 8);
+      ctx.lineTo(64 + Math.cos(a) * (36 + (i % 3) * 10), 64 + Math.sin(a) * (36 + (i % 3) * 10));
+      ctx.stroke();
+    }
+    for (const r of [16, 28, 40]) {
+      ctx.beginPath();
+      ctx.arc(64, 64, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+    });
+  }
+
+  /** Persistent high-res radial explosion / grenade blast scorch mark decal */
+  private makeScorchDecalMaterial(): THREE.MeshBasicMaterial {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 256);
+
+    const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 118);
+    grad.addColorStop(0, 'rgba(8, 8, 9, 0.96)');
+    grad.addColorStop(0.32, 'rgba(18, 16, 15, 0.86)');
+    grad.addColorStop(0.65, 'rgba(34, 30, 26, 0.45)');
+    grad.addColorStop(1, 'rgba(20, 18, 16, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Blast shrapnel soot streaks radiating outward
+    ctx.strokeStyle = 'rgba(10, 10, 12, 0.65)';
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + (i % 3) * 0.08;
+      const len = 70 + (i % 4) * 16;
+      ctx.lineWidth = 2 + (i % 3) * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(128 + Math.cos(a) * 16, 128 + Math.sin(a) * 16);
+      ctx.lineTo(128 + Math.cos(a) * len, 128 + Math.sin(a) * len);
       ctx.stroke();
     }
     const tex = new THREE.CanvasTexture(c);
@@ -1353,6 +1507,36 @@ export class MaterialLibrary {
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+  }
+
+  /** Crisp stamped Real-Steel receiver fire-selector & serial plate markings */
+  private makeGunEngravingMaterial(): THREE.MeshStandardMaterial {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#181c22';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.strokeStyle = '#38414d';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(4, 4, 248, 56);
+    ctx.fillStyle = '#9aa5b4';
+    ctx.font = '700 14px monospace';
+    ctx.fillText('CAL. 5.56x45 NATO · S/N 04-8821', 14, 24);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '900 13px monospace';
+    ctx.fillText('SAFE', 18, 48);
+    ctx.fillText('SEMI', 88, 48);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillText('AUTO', 158, 48);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.34,
+      metalness: 0.88,
     });
   }
 

@@ -86,6 +86,8 @@ class DeadshiftApp {
   private localPlayerId = 'local_player';
   private activeLobby: LobbyState | null = null;
   private lastRecordedMatchKey = '';
+  private lastRadioId = '';
+  private compassInitialized = false;
 
   // Gameplay input state (unified KeyboardEvent.code + Mouse0..4)
   private pressedInputs = new Set<string>();
@@ -156,6 +158,8 @@ class DeadshiftApp {
     this.renderer.setBaseFov(this.profile.fov);
     this.audio = new SpatialAudioEngine();
     this.audio.setVolume(this.profile.masterVolume);
+    this.renderer.setOnShellBounce((pos) => this.audio.playShellBounce(pos));
+    document.body.classList.toggle('hardcore-hud', Boolean(this.profile.hardcoreHud));
     this.radar = new TacticalRadar($<HTMLCanvasElement>('radar-canvas'));
 
     this.activeMap = getMapById(resolveTacticalMapId(this.profile.selectedMap));
@@ -899,6 +903,14 @@ class DeadshiftApp {
       saveProfile(this.profile);
       this.syncProfileToUI();
     });
+
+    const hcHudEl = $<HTMLInputElement>(prefix + 'inp-hardcore-hud');
+    hcHudEl?.addEventListener('change', () => {
+      this.profile.hardcoreHud = hcHudEl.checked;
+      document.body.classList.toggle('hardcore-hud', this.profile.hardcoreHud);
+      saveProfile(this.profile);
+      this.syncProfileToUI();
+    });
   }
 
   // =========================================================================
@@ -1323,7 +1335,9 @@ class DeadshiftApp {
       setChk('inp-ch-dyn', this.profile.crosshair.dynamic);
       setChk('inp-toggle-crouch', this.profile.toggleCrouch);
       setChk('inp-toggle-ads', this.profile.toggleAds);
+      setChk('inp-hardcore-hud', Boolean(this.profile.hardcoreHud));
     }
+    document.body.classList.toggle('hardcore-hud', Boolean(this.profile.hardcoreHud));
 
     this.renderKeybindGrids();
     this.syncKeybindLabelsToUI();
@@ -1828,6 +1842,19 @@ class DeadshiftApp {
     if (this.matchesAction(code, 'radio')) {
       this.radioMenuOpen = !this.radioMenuOpen;
       $('radio-menu').classList.toggle('hidden', !this.radioMenuOpen);
+      return;
+    }
+
+    if (this.matchesAction(code, 'toggleHud')) {
+      this.profile.hardcoreHud = !this.profile.hardcoreHud;
+      document.body.classList.toggle('hardcore-hud', this.profile.hardcoreHud);
+      saveProfile(this.profile);
+      this.syncProfileToUI();
+      this.showTempActionHint(
+        this.profile.hardcoreHud
+          ? 'HARDCORE-HUD AKTIV (Minimal-Ansicht · [H] zum Zurückschalten)'
+          : 'STANDARD-MILITÄR-HUD AKTIV'
+      );
       return;
     }
 
@@ -2507,6 +2534,8 @@ class DeadshiftApp {
       }
 
       this.renderer.renderFrame(this.latestSnapshot, viewer, dt, localAngles);
+      this.audio.setListenerEnvironment(this.renderer.isViewerIndoors());
+      this.audio.updateVitalAudio(me?.hp ?? 150, Boolean(me?.alive), dt);
       this.radar.render(
         this.activeMap,
         this.latestSnapshot,
@@ -2897,12 +2926,24 @@ class DeadshiftApp {
 
     const myTeam = me?.team ?? 'attack';
     const teamRadios = snap.radioLog.filter((r) => r.team === myTeam).slice(0, 4);
+    if (teamRadios.length > 0 && teamRadios[0].id !== this.lastRadioId) {
+      if (this.lastRadioId) {
+        this.audio.playRadioSquelch();
+      }
+      this.lastRadioId = teamRadios[0].id;
+    }
     $('radio-log').innerHTML = teamRadios
       .map(
         (r) =>
           `<div class="radio-line"><b>${this.esc(r.senderName)}:</b> ${this.esc(r.text)}</div>`
       )
       .join('');
+
+    if (viewer) {
+      const activeYaw =
+        me && viewer.id === me.id && me.alive ? this.yaw : viewer.yaw;
+      this.updateMilitaryCompass(activeYaw, viewer.callout || this.activeMap.name);
+    }
 
     const rb = $('round-banner');
     if (snap.phase === 'round_end') {
@@ -2932,13 +2973,16 @@ class DeadshiftApp {
             : 'linear-gradient(90deg, #4ade80, #22c55e)';
       $('hud-armor-bar').style.width = `${apPct}%`;
 
-      $('badge-stance').textContent = viewer.isSprinting
-        ? 'SPRINT'
-        : viewer.crouchAmount > 0.5
-          ? 'GEDUCKT'
-          : viewer.isWalking
-            ? 'SCHLEICHEN'
-            : 'STEHEND';
+      $('badge-stance').textContent =
+        viewer.vaultTimer > 0
+          ? 'KLETTERN'
+          : viewer.isSprinting
+            ? 'TAKTIK-SPRINT'
+            : viewer.crouchAmount > 0.5
+              ? 'GEDUCKT'
+              : viewer.isWalking
+                ? 'SCHLEICHEN'
+                : 'STEHEND';
       const leanEl = $('badge-lean');
       if (Math.abs(viewer.leanAmount) > 0.25) {
         leanEl.classList.remove('hidden');
@@ -3332,6 +3376,55 @@ class DeadshiftApp {
     right.style.left = `${gap}px`;
 
     dot.style.display = ch.dot ? 'block' : 'none';
+  }
+
+  private updateMilitaryCompass(yawRad: number, callout: string): void {
+    const tape = document.getElementById('compass-tape');
+    const degEl = document.getElementById('compass-deg');
+    const callEl = document.getElementById('compass-callout');
+    if (!tape || !degEl || !callEl) return;
+
+    if (!this.compassInitialized) {
+      this.compassInitialized = true;
+      const labels: Record<number, string> = {
+        0: 'N',
+        45: 'NE',
+        90: 'E',
+        135: 'SE',
+        180: 'S',
+        225: 'SW',
+        270: 'W',
+        315: 'NW',
+      };
+      // Build 3 repeated 360° cycles (every 15° = 36px -> 864px per 360°) for seamless wrap-around!
+      const ticks: string[] = [];
+      for (let rep = 0; rep < 3; rep++) {
+        for (let deg = 0; deg < 360; deg += 15) {
+          const lbl = labels[deg] ?? String(deg).padStart(3, '0');
+          const cls =
+            deg === 0
+              ? 'compass-tick cardinal north'
+              : deg % 45 === 0
+                ? 'compass-tick cardinal'
+                : 'compass-tick';
+          ticks.push(`<span class="${cls}">${lbl}</span>`);
+        }
+      }
+      tape.innerHTML = ticks.join('');
+    }
+
+    // Yaw 0 = -Z (North = 0°), turning right decreases yaw -> compass bearing increases clockwise!
+    const rawDeg = ((-yawRad * 180) / Math.PI) % 360;
+    const bearing = ((rawDeg + 360) % 360);
+    const pxPerDeg = 36 / 15; // 2.4px per degree
+    // Center of middle 360° cycle (offset 360° + bearing) aligned to 170px viewport midpoint
+    const offsetX = 170 - (360 + bearing) * pxPerDeg - 18;
+    tape.style.transform = `translate3d(${offsetX.toFixed(1)}px, 0, 0)`;
+
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const cardinal = dirs[Math.round(bearing / 45) % 8];
+    degEl.textContent = `${String(Math.round(bearing) % 360).padStart(3, '0')}° ${cardinal}`;
+    callEl.textContent = callout.toUpperCase();
   }
 
   private esc(s: string): string {

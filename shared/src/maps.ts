@@ -42,17 +42,17 @@ function box(
   };
 }
 
-const CONCRETE_WALL = '#6f7b8a';
-const CONCRETE_DARK = '#475261';
-const CONCRETE_FLOOR = '#636e7c';
-const CONCRETE_SLAB = '#7e8997';
-const CONCRETE_PILLAR = '#8793a3';
-const GRAVEL_YARD = '#596370';
-const WOOD_CRATE = '#9c6f42';
-const METAL_PLATE = '#5c6f82';
-const DRYWALL_PANEL = '#a4aebc';
-const CONTAINER_RUST = '#c85a32';
-const CONTAINER_NAVY = '#1d4ed8';
+const CONCRETE_WALL = '#5e656d';
+const CONCRETE_DARK = '#3d434a';
+const CONCRETE_FLOOR = '#525860';
+const CONCRETE_SLAB = '#697078';
+const CONCRETE_PILLAR = '#707780';
+const GRAVEL_YARD = '#4a4f54';
+const WOOD_CRATE = '#6e563b';
+const METAL_PLATE = '#4d5863';
+const DRYWALL_PANEL = '#80878f';
+const CONTAINER_RUST = '#7c432f';
+const CONTAINER_NAVY = '#2d3f52';
 
 /**
  * WERK 04 — Abandoned multi-story concrete building on a deserted industrial complex.
@@ -367,7 +367,8 @@ export function createWerk04Map(): MapDefinition {
     { pos: { x: 0.0, y: 8.5, z: 19.5 }, color: '#c8dcf2', intensity: 36, distance: 32, kind: 'moon' },
     { pos: { x: 19.5, y: 7.5, z: -12.0 }, color: '#cfe0f4', intensity: 30, distance: 26, kind: 'floodlight' },
     { pos: { x: 0.0, y: 7.8, z: -20.5 }, color: '#c8dcf2', intensity: 32, distance: 28, kind: 'moon' },
-    { pos: { x: -18.0, y: 3.5, z: -11.5 }, color: '#ffae66', intensity: 18, distance: 16, kind: 'emergency' },
+    { pos: { x: -18.0, y: 3.5, z: -11.5 }, color: '#e89048', intensity: 18, distance: 16, kind: 'emergency', flicker: true },
+    { pos: { x: 8.2, y: 3.6, z: -11.2 }, color: '#cdd8e3', intensity: 20, distance: 18, kind: 'fluorescent', flicker: true },
   ];
 
   // ---------------------------------------------------------------------------
@@ -545,29 +546,29 @@ export function createWerk04Map(): MapDefinition {
     subtitle: 'Golden-Hour Industriekomplex · 2 Etagen · 4 Treppen · Offenes Atrium',
     biomeLabel: 'GOLDEN-HOUR INDUSTRIE',
     theme: {
-      skyZenith: '#1e3a8a',
-      skyHorizon: '#f97316',
-      skyGround: '#fdba74',
-      sunColor: '#ffe4c4',
-      sunDir: { x: 0.62, y: 0.52, z: 0.58 },
-      sunIntensity: 3.1,
-      hemiSky: '#7dd3fc',
-      hemiGround: '#3d332c',
-      hemiIntensity: 1.35,
-      bounceColor: '#fb923c',
-      bounceIntensity: 0.68,
-      fogColor: '#c98962',
-      fogDensity: 0.0024,
-      cloudColor: '#ffedd5',
-      cloudCoverage: 0.44,
+      skyZenith: '#2c3a4a',
+      skyHorizon: '#947762',
+      skyGround: '#615247',
+      sunColor: '#e8cfb2',
+      sunDir: { x: 0.62, y: 0.44, z: 0.58 },
+      sunIntensity: 2.55,
+      hemiSky: '#7d8fa1',
+      hemiGround: '#2f2b27',
+      hemiIntensity: 1.0,
+      bounceColor: '#a68262',
+      bounceIntensity: 0.42,
+      fogColor: '#7a6f67',
+      fogDensity: 0.005,
+      cloudColor: '#b8b0a8',
+      cloudCoverage: 0.58,
       vista: 'golden_industrial',
-      accentPrimary: '#f97316',
-      accentSecondary: '#38bdf8',
+      accentPrimary: '#9e5c2e',
+      accentSecondary: '#476175',
       archStyle: 'industrial_ruhr',
-      plinthColor: '#252c36',
-      trimColor: '#3e4856',
-      soffitColor: '#1f2630',
-      shadowColor: '#243044',
+      plinthColor: '#23282e',
+      trimColor: '#3a414a',
+      soffitColor: '#1b2026',
+      shadowColor: '#1d242e',
       wallSurface: 'industrial_formwork',
       floorSurface: 'concrete_floor',
     },
@@ -610,9 +611,14 @@ export function createWerk04Map(): MapDefinition {
       { kind: 'wall_sign', pos: { x: -9.5, y: 1.08, z: 13.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: '◄ SEKTOR A', color: '#f97316' },
       { kind: 'wall_sign', pos: { x: 6.8, y: 1.08, z: 13.3 }, size: { x: 2.6, y: 0.76, z: 0.1 }, label: 'SEKTOR B ►', color: '#38bdf8' },
       { kind: 'wall_sign', pos: { x: -2.0, y: 1.08, z: -17.5 }, size: { x: 2.8, y: 0.76, z: 0.1 }, rotY: Math.PI, label: 'WERK 04 // NORD', color: '#fbbf24' },
-      { kind: 'wall_mural', pos: { x: 24.3, y: 1.4, z: -3.0 }, rotY: -Math.PI / 2, size: { x: 3.6, y: 1.45, z: 0.1 }, label: 'RUHRWERK // SEKTOR 04', color: '#f97316', secondaryColor: '#38bdf8' },
-      { kind: 'banner_flag', pos: { x: -16.8, y: 7.4, z: 12.5 }, color: '#f97316', secondaryColor: '#1e293b' },
-      { kind: 'banner_flag', pos: { x: 11.2, y: 7.4, z: 12.5 }, color: '#38bdf8', secondaryColor: '#1e293b' },
+      { kind: 'wall_mural', pos: { x: 24.3, y: 1.4, z: -3.0 }, rotY: -Math.PI / 2, size: { x: 3.6, y: 1.45, z: 0.1 }, label: 'RUHRWERK // SEKTOR 04', color: '#9e5c2e', secondaryColor: '#476175' },
+      { kind: 'banner_flag', pos: { x: -16.8, y: 7.4, z: 12.5 }, color: '#8f4f28', secondaryColor: '#1e293b' },
+      { kind: 'banner_flag', pos: { x: 11.2, y: 7.4, z: 12.5 }, color: '#3b5469', secondaryColor: '#1e293b' },
+      { kind: 'jersey_barrier', pos: { x: -4.2, y: 0, z: 17.5 }, rotY: 0.12 },
+      { kind: 'jersey_barrier', pos: { x: 4.2, y: 0, z: 17.5 }, rotY: -0.12 },
+      { kind: 'hesco_barrier', pos: { x: 18.8, y: 0, z: 15.2 }, rotY: -0.45 },
+      { kind: 'debris_pile', pos: { x: -13.2, y: 0, z: 15.6 }, rotY: 1.1 },
+      { kind: 'floodlight_tower', pos: { x: -19.5, y: 0, z: 21.8 }, rotY: 0.5 },
     ],
     bounds: { minX: -22.5, maxX: 24.5, minZ: -24.5, maxZ: 24.5 },
     boxes,

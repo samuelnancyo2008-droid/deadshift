@@ -246,6 +246,9 @@ export class MatchSimulation {
       grenadeCounts: [1, 1],
       reloadTimer: 0,
       reloadDuration: 0,
+      isEmptyReload: false,
+      vaultTimer: 0,
+      vaultDuration: 0,
       fireCooldown: 0,
       sprintToFireTimer: 0,
       equipTimer: 0,
@@ -328,6 +331,14 @@ export class MatchSimulation {
       p.activeSlot = 1;
       p.reloadTimer = 0;
       p.reloadDuration = 0;
+      p.isEmptyReload = false;
+      p.vaultTimer = 0;
+      p.vaultDuration = 0;
+      p.vaultStartPos = undefined;
+      p.vaultEndPos = undefined;
+      p.deathDir = undefined;
+      p.deathTime = undefined;
+      p.lastHitZone = undefined;
       p.fireCooldown = 0;
       p.sprintToFireTimer = 0;
       p.equipTimer = 0;
@@ -564,6 +575,7 @@ export class MatchSimulation {
           players: this.players,
           bomb: this.bomb,
           smokes: this.smokes,
+          grenades: this.grenades,
           phase: this.phase,
           mode: this.mode,
           simTime: this.simTime,
@@ -782,6 +794,14 @@ export class MatchSimulation {
     p.burstCount = 0;
     p.flashIntensity = 0;
     p.flinchTimer = 0;
+    p.isEmptyReload = false;
+    p.vaultTimer = 0;
+    p.vaultDuration = 0;
+    p.vaultStartPos = undefined;
+    p.vaultEndPos = undefined;
+    p.deathDir = undefined;
+    p.deathTime = undefined;
+    p.lastHitZone = undefined;
     p.respawnTimer = 0;
     p.spawnProtectionTimer = MATCH_RULES.SPAWN_PROTECTION_TIME;
     p.callout = getCalloutAt(this.map, p.pos);
@@ -907,14 +927,19 @@ export class MatchSimulation {
       const curAmmo = p.activeSlot === 1 ? p.primaryAmmo : p.secondaryAmmo;
       const curRes = p.activeSlot === 1 ? p.primaryReserve : p.secondaryReserve;
       if (curAmmo < wStats.magSize && (curRes > 0 || this.mode === 'shooting_range')) {
-        p.reloadTimer = wStats.reloadTime;
-        p.reloadDuration = wStats.reloadTime;
+        // Realistic Tactical Reload (round chambered = faster, no bolt rack) vs Full Empty Dry Reload!
+        const isEmpty = curAmmo <= 0;
+        const dur = Number((wStats.reloadTime * (isEmpty ? 1.08 : 0.78)).toFixed(3));
+        p.reloadTimer = dur;
+        p.reloadDuration = dur;
+        p.isEmptyReload = isEmpty;
         p.adsAmount = 0;
         this.pendingEvents.push({
           type: 'reload',
           playerId: p.id,
           pos: { ...p.pos },
           weaponId: wStats.id,
+          isEmpty,
         });
       }
     }
@@ -922,8 +947,16 @@ export class MatchSimulation {
     // Handle Bomb Plant / Defuse interaction (F key)
     this.handleBombInteract(p, input, dt);
 
-    // Movement & collision
+    // Movement & collision (with obstacle vaulting / mantling!)
     const moveRes = movePlayer(this.map, p, input, wStats, dt, frozen);
+    if (moveRes.startedVault) {
+      p.equipTimer = Math.max(p.equipTimer, MATCH_RULES.VAULT_DURATION);
+      this.pendingEvents.push({
+        type: 'vault',
+        playerId: p.id,
+        pos: { ...p.pos },
+      });
+    }
     p.callout = getCalloutAt(this.map, p.pos);
 
     // Footstep sound generation (Silent-Walk is nearly inaudible!)
@@ -1121,12 +1154,21 @@ export class MatchSimulation {
   }
 
   private fireWeapon(p: PlayerState, w: EffectiveWeaponStats): void {
-    // Ammo check
+    // Ammo check (empty click triggers full dry reload with bolt-rack!)
     if (p.activeSlot === 1) {
       if (p.primaryAmmo <= 0) {
         if (p.primaryReserve > 0 || this.mode === 'shooting_range') {
-          p.reloadTimer = w.reloadTime;
-          p.reloadDuration = w.reloadTime;
+          const dur = Number((w.reloadTime * 1.08).toFixed(3));
+          p.reloadTimer = dur;
+          p.reloadDuration = dur;
+          p.isEmptyReload = true;
+          this.pendingEvents.push({
+            type: 'reload',
+            playerId: p.id,
+            pos: { ...p.pos },
+            weaponId: w.id,
+            isEmpty: true,
+          });
         }
         return;
       }
@@ -1134,8 +1176,17 @@ export class MatchSimulation {
     } else if (p.activeSlot === 2) {
       if (p.secondaryAmmo <= 0) {
         if (p.secondaryReserve > 0 || this.mode === 'shooting_range') {
-          p.reloadTimer = w.reloadTime;
-          p.reloadDuration = w.reloadTime;
+          const dur = Number((w.reloadTime * 1.08).toFixed(3));
+          p.reloadTimer = dur;
+          p.reloadDuration = dur;
+          p.isEmptyReload = true;
+          this.pendingEvents.push({
+            type: 'reload',
+            playerId: p.id,
+            pos: { ...p.pos },
+            weaponId: w.id,
+            isEmpty: true,
+          });
         }
         return;
       }
@@ -1297,7 +1348,9 @@ export class MatchSimulation {
         ? w.damageHead
         : zone === 'body'
           ? w.damageBody
-          : w.damageLegs;
+          : zone === 'arms'
+            ? Math.round(w.damageBody * 0.84)
+            : w.damageLegs;
     if (dist > w.falloffStart) {
       const t = clamp(
         (dist - w.falloffStart) / Math.max(1, w.falloffEnd - w.falloffStart),
@@ -1396,10 +1449,10 @@ export class MatchSimulation {
     // 3.0s Spawn Protection: complete damage immunity against enemy fire, explosives & fire!
     if (victim.spawnProtectionTimer > 0) return;
 
-    // Tactical Ballistic Armor absorbs 50% of head/body/explosive damage (legs bypass kevlar)
+    // Tactical Ballistic Armor absorbs 50% on Helmet (head) & Plate Carrier (body); arms & legs bypass plates!
     let armorDamage = 0;
     let hpDamage = damage;
-    if (victim.armor > 0 && zone !== 'legs') {
+    if (victim.armor > 0 && zone !== 'legs' && zone !== 'arms') {
       armorDamage = Math.min(
         victim.armor,
         Math.round(damage * MATCH_RULES.ARMOR_ABSORB_RATIO)
@@ -1409,7 +1462,8 @@ export class MatchSimulation {
     }
 
     victim.hp = Math.max(0, victim.hp - hpDamage);
-    victim.flinchTimer = 0.09;
+    victim.flinchTimer = zone === 'head' ? 0.18 : 0.13;
+    victim.lastHitZone = zone;
 
     const totalDamage = hpDamage + armorDamage;
     if (attacker && attacker.team !== victim.team) {
@@ -1445,11 +1499,15 @@ export class MatchSimulation {
       dir: shotDir,
       damage: totalDamage,
       headshot,
+      zone,
+      armored: armorDamage > 0,
       victimId: victim.id,
     });
 
     if (killed) {
       victim.alive = false;
+      victim.deathDir = { ...shotDir };
+      victim.deathTime = this.simTime;
       if (this.mode === 'team_deathmatch') {
         victim.respawnTimer = MATCH_RULES.TDM_RESPAWN_TIME;
       }
