@@ -150,12 +150,19 @@
 
             <!-- Contextual Compact Mode Settings -->
             <div id="mode-config-solo" class="mode-config-box">
+              <div style="margin-bottom:8px">
+                <label class="field-label" for="solo-ruleset-select">SPIELREGELN</label>
+                <select id="solo-ruleset-select">
+                  <option value="team_deathmatch" selected>5-Min Team Deathmatch (Respawn · 3s Schutz)</option>
+                  <option value="bomb_defuse">3v3 Bomben-Modus (Taktik · First to 7)</option>
+                </select>
+              </div>
               <div class="cfg-grid">
                 <div>
-                  <label class="field-label" for="solo-team-select">STARTSEITE</label>
+                  <label class="field-label" for="solo-team-select">EINHEIT</label>
                   <select id="solo-team-select">
-                    <option value="attack">Angreifer (Amber)</option>
-                    <option value="defense" selected>Verteidiger (Cyan)</option>
+                    <option value="attack">Shadow Task Force (Amber)</option>
+                    <option value="defense" selected>Ghost Division (Cyan)</option>
                   </select>
                 </div>
                 <div>
@@ -488,9 +495,9 @@
             <span id="hud-score-atk" class="score-num">0</span>
           </div>
           <div class="timer-box">
-            <div id="hud-phase-label">FREEZE</div>
-            <div id="hud-timer">0:08</div>
-            <div id="hud-round-label">RUNDE 1 · FIRST TO 7</div>
+            <div id="hud-phase-label">BEREIT</div>
+            <div id="hud-timer">0:02</div>
+            <div id="hud-round-label">5-MIN TDM · 3s SCHUTZ</div>
           </div>
           <div class="score-box score-def">
             <span id="hud-score-def" class="score-num">0</span>
@@ -532,6 +539,10 @@
 
         <!-- Center-Bottom Prompts -->
         <div id="center-prompts">
+          <div id="spawn-protection-pill" class="hidden">
+            <div id="sp-label">🛡 SPAWNSCHUTZ AKTIV · 3.0s</div>
+            <div class="sp-track"><div id="sp-bar-fill"></div></div>
+          </div>
           <div id="round-banner" class="hidden"></div>
           <div id="action-hint" class="hidden"></div>
           <div id="interact-bar-wrap" class="hidden">

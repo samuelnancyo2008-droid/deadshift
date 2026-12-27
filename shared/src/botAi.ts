@@ -13,6 +13,7 @@ import type {
   BombState,
   BotCommandType,
   BotDifficulty,
+  GameMode,
   GrenadeType,
   MapBox,
   MapDefinition,
@@ -291,6 +292,7 @@ export function computeBotInput(params: {
   bomb: BombState;
   smokes: SmokeCloud[];
   phase: MatchPhase;
+  mode?: GameMode;
   simTime: number;
   dt: number;
   recentSounds: SoundStimulus[];
@@ -643,6 +645,7 @@ export function computeBotInput(params: {
     mem,
     map,
     bomb,
+    mode: params.mode ?? 'bomb_defuse',
     simTime,
     teamCommand,
   });
@@ -772,10 +775,11 @@ function pickTacticalGoal(params: {
   mem: BotMemory;
   map: MapDefinition;
   bomb: BombState;
+  mode: GameMode;
   simTime: number;
   teamCommand: { command: BotCommandType; issuerPos: Vec3; time: number } | null;
 }): Vec3 {
-  const { bot, mem, map, bomb, simTime, teamCommand } = params;
+  const { bot, mem, map, bomb, mode, simTime, teamCommand } = params;
   const siteA = map.bombsites.find((s) => s.id === 'A')?.center ?? { x: -9.6, y: 4.4, z: -2.2 };
   const siteB = map.bombsites.find((s) => s.id === 'B')?.center ?? { x: 8.2, y: 0, z: -11.2 };
 
@@ -793,6 +797,22 @@ function pickTacticalGoal(params: {
     if (teamCommand.command === 'hold') {
       return bot.pos;
     }
+  }
+
+  // 1b. In 5-minute Team Deathmatch, bots roam aggressively across Mid, Site A, Site B & recent sound contacts!
+  if (mode === 'team_deathmatch') {
+    if (mem.lastHeardPos && simTime - mem.lastHeardTime < 6.0) {
+      return mem.lastHeardPos;
+    }
+    const patrolPoints: Vec3[] = [
+      siteA,
+      siteB,
+      { x: 0, y: 0, z: 2.0 },
+      { x: 0, y: 0, z: -6.0 },
+    ];
+    const seedOffset = bot.id.charCodeAt(bot.id.length - 1) || 1;
+    const cycleIdx = Math.floor((simTime + seedOffset * 4.5) / 11) % patrolPoints.length;
+    return patrolPoints[cycleIdx];
   }
 
   // 2. Bomb planted! Everyone converges on the planted bomb site

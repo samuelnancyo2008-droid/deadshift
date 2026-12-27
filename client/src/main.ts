@@ -255,6 +255,9 @@ class DeadshiftApp {
     $<HTMLSelectElement>('solo-team-select').addEventListener('change', (e) => {
       syncTeamPreview((e.target as HTMLSelectElement).value as TeamId);
     });
+    document.getElementById('solo-ruleset-select')?.addEventListener('change', () => {
+      this.updateDiscoveryCardUI();
+    });
     $('btn-preview-atk').addEventListener('click', () => syncTeamPreview('attack'));
     $('btn-preview-def').addEventListener('click', () => syncTeamPreview('defense'));
 
@@ -299,7 +302,9 @@ class DeadshiftApp {
       if (this.selectedPlayMode === 'solo') {
         const team = $<HTMLSelectElement>('solo-team-select').value as TeamId;
         const diff = $<HTMLSelectElement>('solo-diff-select').value as BotDifficulty;
-        this.startOfflineMatch('bomb_defuse', team, diff);
+        const ruleset =
+          ($<HTMLSelectElement>('solo-ruleset-select')?.value as GameMode) || 'team_deathmatch';
+        this.startOfflineMatch(ruleset, team, diff);
       } else if (this.selectedPlayMode === 'range') {
         this.startOfflineMatch('shooting_range', 'attack', 'tactician');
       } else if (this.selectedPlayMode === 'quickplay') {
@@ -557,11 +562,17 @@ class DeadshiftApp {
     }
     mapCard.classList.remove('hidden');
 
+    const ruleset =
+      (document.getElementById('solo-ruleset-select') as HTMLSelectElement | null)?.value ??
+      'team_deathmatch';
+    const modeTag =
+      ruleset === 'bomb_defuse' ? '3v3 Bomb/Defuse' : '5-Min TDM · 3v3 Respawn';
+
     if (choice === 'random') {
       art.style.background = 'linear-gradient(125deg, #0284c7, #7c3aed, #f59e0b)';
       codeEl.textContent = 'POOL · ALLE 6 ARENEN';
       titleEl.textContent = 'ZUFALLS-ROTATION';
-      locEl.textContent = 'Wechselnder 3v3 Competitive-Pool';
+      locEl.textContent = `Wechselnder Pool · ${modeTag}`;
       return;
     }
 
@@ -569,7 +580,7 @@ class DeadshiftApp {
     art.style.background = `linear-gradient(125deg, ${meta.bannerGradient[0]}, ${meta.bannerGradient[1]}, ${meta.bannerGradient[2]})`;
     codeEl.textContent = `${meta.code} · ${meta.biome}`;
     titleEl.textContent = meta.name;
-    locEl.textContent = `${meta.location} · 3v3 Bomb/Defuse`;
+    locEl.textContent = `${meta.location} · ${modeTag}`;
   }
 
   private updatePlayModeUI(): void {
@@ -1958,7 +1969,14 @@ class DeadshiftApp {
 
   private canEditLoadoutNow(): boolean {
     if (this.session === 'menu' || this.session === 'offline_range') return true;
-    return this.latestSnapshot?.phase === 'freeze';
+    const snap = this.latestSnapshot;
+    if (!snap) return false;
+    if (snap.phase === 'freeze') return true;
+    if (snap.mode === 'team_deathmatch') {
+      const me = this.getLocalPlayer();
+      return Boolean(me && (!me.alive || me.spawnProtectionTimer > 0));
+    }
+    return false;
   }
 
   // =========================================================================
@@ -1991,10 +2009,11 @@ class DeadshiftApp {
           loadout: this.profile.loadout,
         },
       ],
-      fillWithBots: mode === 'bomb_defuse',
+      fillWithBots: mode === 'bomb_defuse' || mode === 'team_deathmatch',
     });
 
     this.activeMap = this.localSim.map;
+    this.audio.setBiomeReverb(this.activeMap.theme?.archStyle ?? 'industrial_ruhr');
     this.renderer.loadMap(this.activeMap);
     this.renderer.setMenuStageVisible(false);
     this.latestSnapshot = this.localSim.getSnapshot();
@@ -2094,6 +2113,7 @@ class DeadshiftApp {
     this.lastRecordedMatchKey = '';
     const resolvedMapId = mapId ?? this.activeLobby?.mapId ?? 'haven_coast';
     this.activeMap = getMapById(resolvedMapId);
+    this.audio.setBiomeReverb(this.activeMap.theme?.archStyle ?? 'industrial_ruhr');
     this.renderer.loadMap(this.activeMap);
     this.renderer.setMenuStageVisible(false);
 
@@ -2110,6 +2130,7 @@ class DeadshiftApp {
   private handleOnlineSnapshot(snap: WorldSnapshot): void {
     if (snap.mapId && this.activeMap.id !== snap.mapId) {
       this.activeMap = getMapById(snap.mapId);
+      this.audio.setBiomeReverb(this.activeMap.theme?.archStyle ?? 'industrial_ruhr');
       this.renderer.loadMap(this.activeMap);
     }
     const prevRound = this.latestSnapshot?.roundNumber ?? 0;
@@ -2429,14 +2450,16 @@ class DeadshiftApp {
       let steps = 0;
       while (this.simAccumulator >= stepDt && steps < 4) {
         const prevRound = this.localSim.roundNumber;
+        const prevAlive = this.getLocalPlayer()?.alive ?? false;
         const snap = this.localSim.step(stepDt);
         this.latestSnapshot = snap;
         const me = this.getLocalPlayer();
-        if (snap.roundNumber !== prevRound) {
+        if (snap.roundNumber !== prevRound || (me && me.alive && !prevAlive)) {
           if (me) {
             this.yaw = me.yaw;
             this.pitch = me.pitch;
             this.activeSlot = 1;
+            this.lastHp = me.hp;
           }
         } else if (
           me &&
@@ -2581,7 +2604,9 @@ class DeadshiftApp {
     const localFlash = me?.flashIntensity ?? 0;
 
     this.renderer.processEvents(snap.events, this.localPlayerId);
-    this.audio.processEvents(snap.events, this.localPlayerId, localFlash);
+    this.audio.processEvents(snap.events, this.localPlayerId, localFlash, (whizStrength) => {
+      this.renderer.triggerSuppression(whizStrength);
+    });
 
     if (me) {
       if (me.hp < this.lastHp) {
@@ -2790,9 +2815,23 @@ class DeadshiftApp {
     const flashAlpha = clamp(viewer?.flashIntensity ?? 0, 0, 1);
     $('flash-overlay').style.opacity = String(flashAlpha);
     this.damageVignetteTimer = Math.max(0, this.damageVignetteTimer - dt);
-    $('damage-vignette').style.opacity = String(
-      this.damageVignetteTimer > 0 ? Math.min(1, this.damageVignetteTimer * 2.6) : 0
-    );
+    const lowHpBlood =
+      me && me.alive && me.hp < 55
+        ? clamp(((55 - me.hp) / 50) * 0.72, 0, 0.72)
+        : 0;
+    const hitBlood = this.damageVignetteTimer > 0 ? Math.min(1, this.damageVignetteTimer * 2.8) : 0;
+    $('damage-vignette').style.opacity = String(Math.max(hitBlood, lowHpBlood));
+
+    // Live 3.0s Spawn-Protection HUD Shield Pill
+    const spEl = $('spawn-protection-pill');
+    if (me && me.alive && me.spawnProtectionTimer > 0 && snap.phase === 'live') {
+      spEl.classList.remove('hidden');
+      $('sp-label').textContent = `🛡 SPAWNSCHUTZ AKTIV · ${me.spawnProtectionTimer.toFixed(1)}s`;
+      const spPct = clamp((me.spawnProtectionTimer / 3.0) * 100, 0, 100);
+      $('sp-bar-fill').style.width = `${spPct.toFixed(1)}%`;
+    } else {
+      spEl.classList.add('hidden');
+    }
 
     $('hud-score-atk').textContent = String(snap.scoreAttack);
     $('hud-score-def').textContent = String(snap.scoreDefense);
@@ -2807,16 +2846,20 @@ class DeadshiftApp {
       snap.mode === 'shooting_range'
         ? 'SCHIESSSTAND'
         : snap.phase === 'freeze'
-          ? `FREEZE-TIME [${this.keyLabel('gunsmith')} = LOADOUT]`
+          ? `BEREIT [${this.keyLabel('gunsmith')} = LOADOUT]`
           : snap.phase === 'bomb_planted'
             ? `BOMBE AUF SITE ${snap.bomb.site ?? '?'}`
             : snap.phase === 'round_end'
               ? 'RUNDENENDE'
-              : 'LIVE';
+              : snap.mode === 'team_deathmatch'
+                ? '5-MIN TDM'
+                : 'LIVE';
     $('hud-round-label').textContent =
       snap.mode === 'shooting_range'
         ? 'TESTBAHN 04'
-        : `RUNDE ${snap.roundNumber} · FIRST TO ${snap.maxWins}`;
+        : snap.mode === 'team_deathmatch'
+          ? `RUNDE ${snap.roundNumber} · RESPAWN · 3s SCHUTZ`
+          : `RUNDE ${snap.roundNumber} · FIRST TO ${snap.maxWins}`;
 
     const renderDots = (team: TeamId, elId: string) => {
       const list = snap.players.filter((p) => p.team === team);
@@ -3118,13 +3161,18 @@ class DeadshiftApp {
     const specEl = $('spectate-banner');
     const recapEl = $('combat-recap');
     if (me && !me.alive && snap.phase !== 'round_end' && snap.phase !== 'match_end') {
-      const livingBot = snap.players.find(
-        (p) => p.isBot && p.alive && p.team === me.team
-      );
       specEl.classList.remove('hidden');
-      specEl.innerHTML = livingBot
-        ? `BEOBACHTE: <b>${this.esc(viewer?.name ?? '')}</b> · Drücke <b style="color:#fbbf24">[${this.esc(this.keyLabel('interact'))}]</b> um <b>${this.esc(livingBot.name)}</b> zu übernehmen!`
-        : `ELIMINIERT — Beobachte ${this.esc(viewer?.name ?? 'Team')}`;
+      if (snap.mode === 'team_deathmatch') {
+        const rem = Math.max(0, me.respawnTimer).toFixed(1);
+        specEl.innerHTML = `ELIMINIERT — <b style="color:#7dd3fc">NEU-SPAWN IN ${rem}s</b> (3s Spawnschutz) · <b style="color:#fbbf24">[${this.esc(this.keyLabel('gunsmith'))}]</b> Loadout wechseln`;
+      } else {
+        const livingBot = snap.players.find(
+          (p) => p.isBot && p.alive && p.team === me.team
+        );
+        specEl.innerHTML = livingBot
+          ? `BEOBACHTE: <b>${this.esc(viewer?.name ?? '')}</b> · Drücke <b style="color:#fbbf24">[${this.esc(this.keyLabel('interact'))}]</b> um <b>${this.esc(livingBot.name)}</b> zu übernehmen!`
+          : `ELIMINIERT — Beobachte ${this.esc(viewer?.name ?? 'Team')}`;
+      }
 
       if (this.roundCombat.killedBy) {
         const kb = this.roundCombat.killedBy;

@@ -39,6 +39,7 @@ export interface DetailedOperatorRig {
   stridePhase: number;
   currentAnimState: 'idle' | 'walk' | 'run';
   modelContainer: THREE.Group;
+  shieldAura: THREE.Mesh;
 }
 
 function findMixamoBone(root: THREE.Object3D, suffix: string): THREE.Object3D | null {
@@ -80,6 +81,24 @@ export function createDetailedOperator(
   const rightArm = new THREE.Group();
 
   const patchMat = team === 'attack' ? mats.patchAttack : mats.patchDefense;
+  const nvgGlowMat = team === 'attack' ? mats.nvgGlowAmber : mats.nvgGlowCyan;
+  const flagPatchMat = team === 'attack' ? mats.flagPatchAttack : mats.flagPatchDefense;
+
+  // Translucent tactical 3.0s Spawn-Protection Shield Aura (only visible while spawnProtectionTimer > 0!)
+  const shieldAura = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.46, 1.02, 8, 18),
+    new THREE.MeshBasicMaterial({
+      color: team === 'attack' ? 0xf59e0b : 0x38bdf8,
+      transparent: true,
+      opacity: 0.16,
+      wireframe: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  shieldAura.position.y = 0.94;
+  shieldAura.visible = false;
+  root.add(shieldAura);
 
   const clonedSoldier = assets?.cloneSoldierScene() ?? null;
   if (clonedSoldier && assets?.soldier) {
@@ -87,7 +106,7 @@ export function createDetailedOperator(
     clonedSoldier.scale.setScalar(0.96);
     modelContainer.add(clonedSoldier);
 
-    // Customize baked PBR materials cleanly per team (Coyote/Olive Attack vs Graphite/Navy Defense)
+    // Transform into authentic Call of Duty: Black Ops Tier-1 Spec-Ops Stealth Camo!
     clonedSoldier.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.castShadow = true;
@@ -100,18 +119,19 @@ export function createDetailedOperator(
           const clonedMat = m.clone();
           const lowerName = (clonedMat.name || obj.name || '').toLowerCase();
           if (lowerName.includes('visor')) {
-            // Reflective smoked tactical ballistic visor (Amber-Gold for Attack, Ice-Cyan for Defense)
-            clonedMat.color.setHex(team === 'attack' ? 0xd97706 : 0x0ea5e9);
-            clonedMat.emissive.setHex(team === 'attack' ? 0x451a03 : 0x082f49);
-            clonedMat.emissiveIntensity = 0.55;
-            clonedMat.roughness = 0.12;
-            clonedMat.metalness = 0.92;
-            clonedMat.envMapIntensity = 1.65;
+            // Smoked ballistic ESS/Ops-Core tactical visor (Amber-Gold Shadow vs Ice-Cyan Ghost)
+            clonedMat.color.setHex(team === 'attack' ? 0xea8a0a : 0x0ea5e9);
+            clonedMat.emissive.setHex(team === 'attack' ? 0x6b2f04 : 0x083858);
+            clonedMat.emissiveIntensity = 0.72;
+            clonedMat.roughness = 0.08;
+            clonedMat.metalness = 0.95;
+            clonedMat.envMapIntensity = 1.8;
           } else {
-            // Realistic Spec-Ops Combat Armor & Ripstop Uniform Tint
-            clonedMat.color.setHex(team === 'attack' ? 0xc8b294 : 0x8ea7c4);
-            clonedMat.roughness = Math.min(0.85, Math.max(0.32, clonedMat.roughness));
-            clonedMat.envMapIntensity = 1.15;
+            // Authentic Tier-1 Black Ops Matte Stealth Uniform (Obsidian/Coyote Shadow vs Midnight-Slate Ghost)
+            clonedMat.color.setHex(team === 'attack' ? 0x46413b : 0x344659);
+            clonedMat.roughness = Math.min(0.9, Math.max(0.42, clonedMat.roughness));
+            clonedMat.metalness = Math.min(0.32, clonedMat.metalness + 0.06);
+            clonedMat.envMapIntensity = 1.05;
           }
           return clonedMat;
         });
@@ -156,16 +176,111 @@ export function createDetailedOperator(
     const rightArmBone = findMixamoBone(clonedSoldier, 'RightArm');
     const rightForeArmBone = findMixamoBone(clonedSoldier, 'RightForeArm');
 
-    // Attach glowing faction IR identification beacons directly onto skeletal helmet & shoulders!
+    // =========================================================================
+    // BLACK OPS TIER-1 MODULAR SPEC-OPS HEAD & RIG GEAR (Mixamo cm bone scale!)
+    // =========================================================================
     if (headBone) {
-      const strobe = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.5, 2.6), patchMat);
-      strobe.position.set(0, 19.5, 1.5);
-      headBone.add(strobe);
+      const helmetMat = team === 'attack' ? mats.helmetAttack : mats.helmetDefense;
+      // FAST Ops-Core High-Cut Ballistic Helmet Shell + Side ARC Rails + Rear Battery Pack
+      const fastShell = new THREE.Mesh(
+        new THREE.SphereGeometry(11.4, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        helmetMat
+      );
+      fastShell.position.set(0, 10.6, -0.5);
+      headBone.add(fastShell);
+
+      // Rear counterweight pouch & top IR VIP Strobe beacon
+      const rearPack = new THREE.Mesh(new THREE.BoxGeometry(8.5, 5.2, 3.6), mats.anodizedDark);
+      rearPack.position.set(0, 12.2, -11.2);
+      const strobe = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.7, 2.8), patchMat);
+      strobe.position.set(0, 22.0, 0.5);
+      headBone.add(rearPack, strobe);
+
+      // Peltor ComTac Tactical Headset Earcups + Curved Boom Microphone
+      for (const side of [-1, 1]) {
+        const arcRail = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.6, 11.5), mats.anodizedDark);
+        arcRail.position.set(side * 10.8, 13.0, 0.2);
+        const earCup = new THREE.Mesh(
+          new THREE.CylinderGeometry(3.8, 4.1, 3.0, 12),
+          mats.polymerStippled
+        );
+        earCup.rotation.z = Math.PI / 2;
+        earCup.position.set(side * 11.2, 8.2, 0.4);
+        headBone.add(arcRail, earCup);
+      }
+      const boomMic = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 11.0, 6), mats.rubberMatte);
+      boomMic.rotation.z = 0.35;
+      boomMic.rotation.x = Math.PI / 2 - 0.15;
+      boomMic.position.set(8.2, 4.8, 6.2);
+      headBone.add(boomMic);
+
+      // ICONIC GPNVG-18 QUAD-TUBE PANORAMIC NIGHT-VISION GOGGLES (Snug tailored mount!)
+      const nvgMount = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.4, 2.8), mats.parkerizedSteel);
+      nvgMount.position.set(0, 16.0, 10.6);
+      const nvgBridge = new THREE.Mesh(new THREE.BoxGeometry(14.4, 1.9, 2.0), mats.anodizedDark);
+      nvgBridge.position.set(0, 14.0, 12.4);
+      headBone.add(nvgMount, nvgBridge);
+
+      // 4 machined panoramic optical barrels with glowing multi-coated phosphor lenses!
+      const tubeConfigs: Array<[number, number, number]> = [
+        [-5.7, 13.5, -0.22],
+        [-2.05, 13.7, -0.05],
+        [2.05, 13.7, 0.05],
+        [5.7, 13.5, 0.22],
+      ];
+      for (const [tx, ty, yawTilt] of tubeConfigs) {
+        const tubeGrp = new THREE.Group();
+        tubeGrp.position.set(tx, ty, 14.2);
+        tubeGrp.rotation.y = yawTilt;
+        const barrel = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.48, 1.38, 6.2, 12),
+          mats.anodizedDark
+        );
+        barrel.rotation.x = Math.PI / 2;
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(1.16, 12), nvgGlowMat);
+        lens.position.z = 3.16;
+        tubeGrp.add(barrel, lens);
+        headBone.add(tubeGrp);
+      }
     }
+
     if (spineBone) {
-      const chestPatch = new THREE.Mesh(new THREE.BoxGeometry(10.5, 3.2, 1.2), patchMat);
-      chestPatch.position.set(0, 10.5, 18.2);
-      spineBone.add(chestPatch);
+      const vestMat = team === 'attack' ? mats.kevlarAttack : mats.kevlarDefense;
+      // Tailored Flush-Fit JPC 2.0 Front & Rear Ballistic MOLLE Plate Carrier Shells
+      const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(20.5, 22.0, 2.8), vestMat);
+      frontPlate.position.set(0, 6.8, 12.2);
+      const rearPlate = new THREE.Mesh(new THREE.BoxGeometry(20.5, 22.5, 3.0), vestMat);
+      rearPlate.position.set(0, 7.0, -12.6);
+      const chestPatch = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.8, 0.8), flagPatchMat);
+      chestPatch.position.set(0, 13.6, 13.8);
+      const chestIr = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.4, 0.8), patchMat);
+      chestIr.position.set(0, 16.8, 13.8);
+      spineBone.add(frontPlate, rearPlate, chestPatch, chestIr);
+
+      // 3 Front Rifle Mag Pouches with angled polymer magazine tops (flush-fitted!)
+      for (const mx of [-6.2, 0, 6.2]) {
+        const pouch = new THREE.Mesh(new THREE.BoxGeometry(4.9, 9.8, 2.9), mats.polymerStippled);
+        pouch.position.set(mx, 0.8, 14.4);
+        const magTop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.2, 1.8), mats.anodizedDark);
+        magTop.position.set(mx, 6.2, 14.2);
+        spineBone.add(pouch, magTop);
+      }
+
+      // PRC-152 Tactical Comms Radio Pack + Tall Whip Antenna rising cleanly behind Left Shoulder!
+      const radioPack = new THREE.Mesh(new THREE.BoxGeometry(6.2, 15.0, 4.4), mats.anodizedDark);
+      radioPack.position.set(10.2, 9.2, -14.2);
+      const whipAntenna = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.3, 0.52, 40.0, 6),
+        mats.rubberMatte
+      );
+      whipAntenna.position.set(11.8, 33.5, -14.8);
+      whipAntenna.rotation.z = -0.14;
+      whipAntenna.rotation.x = -0.1;
+      // Glowing Tactical Chem-Light stick clipped to upper vest strap!
+      const chemLight = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 8.6, 8), nvgGlowMat);
+      chemLight.position.set(-8.4, 12.2, 13.9);
+      chemLight.rotation.z = 0.28;
+      spineBone.add(radioPack, whipAntenna, chemLight);
     }
 
     // Mount 3D Weapon cleanly to chest/shoulder bone (Spine2 local +Z = forward, scale 100 compensates cm root!)
@@ -209,6 +324,7 @@ export function createDetailedOperator(
       stridePhase: 0,
       currentAnimState: 'idle',
       modelContainer,
+      shieldAura,
     };
   }
 
@@ -281,6 +397,7 @@ export function createDetailedOperator(
     stridePhase: 0,
     currentAnimState: 'idle',
     modelContainer,
+    shieldAura,
   };
 }
 
@@ -314,10 +431,26 @@ export function updateOperatorPose(
     leanAmount: number;
     pitch: number;
     menuShowcase?: boolean;
+    spawnProtected?: boolean;
   }
 ): void {
-  const { dt, speed, isSprinting, onGround, crouchAmount, leanAmount, pitch, menuShowcase } =
-    params;
+  const {
+    dt,
+    speed,
+    isSprinting,
+    onGround,
+    crouchAmount,
+    leanAmount,
+    pitch,
+    menuShowcase,
+    spawnProtected,
+  } = params;
+
+  rig.shieldAura.visible = Boolean(spawnProtected && !menuShowcase);
+  if (rig.shieldAura.visible) {
+    const pulse = 0.14 + Math.sin(performance.now() * 0.012) * 0.06;
+    (rig.shieldAura.material as THREE.MeshBasicMaterial).opacity = pulse;
+  }
 
   if (rig.isSkinnedGlb && rig.mixer) {
     // Smooth crossfade between Idle / Walk / Run skeletal motion capture clips

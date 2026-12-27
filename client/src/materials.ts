@@ -123,10 +123,20 @@ export class MaterialLibrary {
   public readonly patchAttack: THREE.MeshStandardMaterial;
   public readonly patchDefense: THREE.MeshStandardMaterial;
 
-  // Bullet-hole decals & hazard trim
+  // Bullet-hole decals, blood splatters, Black Ops Spec-Ops materials & hazard trim
   public readonly bulletHoleConcrete: THREE.MeshBasicMaterial;
   public readonly bulletHoleMetal: THREE.MeshBasicMaterial;
   public readonly bulletHoleWood: THREE.MeshBasicMaterial;
+  public readonly bloodDecals: THREE.MeshBasicMaterial[];
+  public readonly sleeveMultiCamAttack: THREE.MeshStandardMaterial;
+  public readonly sleeveMultiCamDefense: THREE.MeshStandardMaterial;
+  public readonly watchFaceMat: THREE.MeshBasicMaterial;
+  public readonly flagPatchAttack: THREE.MeshStandardMaterial;
+  public readonly flagPatchDefense: THREE.MeshStandardMaterial;
+  public readonly paracordMat: THREE.MeshStandardMaterial;
+  public readonly peqFdeMat: THREE.MeshStandardMaterial;
+  public readonly nvgGlowAmber: THREE.MeshBasicMaterial;
+  public readonly nvgGlowCyan: THREE.MeshBasicMaterial;
   public readonly hazardMat: THREE.MeshStandardMaterial;
   private readonly surfaceMatCache = new Map<string, THREE.MeshStandardMaterial>();
   private readonly ownedMaterials = new Set<THREE.Material>();
@@ -226,9 +236,12 @@ export class MaterialLibrary {
     });
 
     this.skinTactical = new THREE.MeshStandardMaterial({
-      color: 0xc29578,
-      roughness: 0.68,
-      metalness: 0.02,
+      color: 0xa67c5e,
+      normalMap: fabric.normalMap,
+      normalScale: new THREE.Vector2(0.14, 0.14),
+      roughness: 0.78,
+      metalness: 0.01,
+      envMapIntensity: 0.4,
     });
 
     this.brass = new THREE.MeshStandardMaterial({
@@ -380,11 +393,61 @@ export class MaterialLibrary {
     this.bulletHoleConcrete = this.makeBulletHoleMaterial('#111418', '#7d858e');
     this.bulletHoleMetal = this.makeBulletHoleMaterial('#090b0d', '#cbd5e1');
     this.bulletHoleWood = this.makeBulletHoleMaterial('#1e140b', '#a47949');
+    this.bloodDecals = [
+      this.makeBloodSplatterMaterial(11),
+      this.makeBloodSplatterMaterial(37),
+      this.makeBloodSplatterMaterial(73),
+    ];
+
+    const mcSet = this.sets.get('multicam_black')!;
+    this.sleeveMultiCamAttack = new THREE.MeshStandardMaterial({
+      color: 0xbcb6aa,
+      map: mcSet.map,
+      normalMap: mcSet.normalMap,
+      normalScale: new THREE.Vector2(0.82, 0.82),
+      roughnessMap: mcSet.roughnessMap,
+      roughness: 0.9,
+      metalness: 0.03,
+      envMapIntensity: 0.55,
+    });
+    this.sleeveMultiCamDefense = new THREE.MeshStandardMaterial({
+      color: 0x9aaec4,
+      map: mcSet.map,
+      normalMap: mcSet.normalMap,
+      normalScale: new THREE.Vector2(0.82, 0.82),
+      roughnessMap: mcSet.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.04,
+      envMapIntensity: 0.58,
+    });
+    this.watchFaceMat = this.makeTacticalWatchFaceMaterial();
+    this.flagPatchAttack = this.makeSpecOpsPatchMaterial('#f59e0b', 'TF-04');
+    this.flagPatchDefense = this.makeSpecOpsPatchMaterial('#38bdf8', 'KSK-9');
+    this.paracordMat = new THREE.MeshStandardMaterial({
+      color: 0x2d332c,
+      normalMap: fabric.normalMap,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.92,
+      metalness: 0.02,
+    });
+    this.peqFdeMat = new THREE.MeshStandardMaterial({
+      color: 0x8a795d,
+      normalMap: stipple.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughness: 0.62,
+      metalness: 0.18,
+    });
+    this.nvgGlowAmber = new THREE.MeshBasicMaterial({ color: 0xffb020 });
+    this.nvgGlowCyan = new THREE.MeshBasicMaterial({ color: 0x38f2ff });
     this.hazardMat = this.makeHazardMaterial();
 
     for (const val of Object.values(this)) {
       if (val instanceof THREE.Material) {
         this.ownedMaterials.add(val);
+      } else if (Array.isArray(val)) {
+        for (const item of val) {
+          if (item instanceof THREE.Material) this.ownedMaterials.add(item);
+        }
       }
     }
   }
@@ -1084,6 +1147,48 @@ export class MaterialLibrary {
         return { r: 0.5, g: 0.5, b: 0.5, h, rough: 0.86 + (fold - 0.5) * 0.12 };
       })
     );
+
+    // 11. Spec-Ops MultiCam Black / Crye G3 Ripstop Combat Sleeve (512x512 PBR!)
+    this.sets.set(
+      'multicam_black',
+      this.generatePBRSet(512, 1.35, (x, y) => {
+        // Multi-scale organic MultiCam Black camo shapes (obsidian, dark olive-charcoal, slate grey, muted tan flecks)
+        const c1 = this.fbm(x * 0.013 + 1.4, y * 0.016 + 3.1);
+        const c2 = this.fbm(x * 0.032 + 7.2, y * 0.028 + 2.4);
+        const twillX = (x % 8) < 2 ? 0.06 : 0;
+        const twillY = (y % 8) < 2 ? 0.06 : 0;
+        const seam = Math.abs(x - 256) < 3 || Math.abs(x - 262) < 1.5;
+        let r = 0.24;
+        let g = 0.26;
+        let b = 0.28;
+        if (c1 > 0.58) {
+          // Deep obsidian patch
+          r = 0.12;
+          g = 0.13;
+          b = 0.15;
+        } else if (c1 < 0.42 && c2 > 0.52) {
+          // Muted Ranger-Olive / Charcoal tactical blotch
+          r = 0.27;
+          g = 0.31;
+          b = 0.26;
+        } else if (c2 < 0.36) {
+          // Cool urban slate fleck
+          r = 0.34;
+          g = 0.36;
+          b = 0.39;
+        }
+        const micro = (twillX + twillY) * 0.4;
+        const h = seam ? 0.25 : 0.5 + (c2 - 0.5) * 0.18 + micro;
+        const lumMod = seam ? 0.62 : 1.0 + micro;
+        return {
+          r: Math.min(1, r * lumMod),
+          g: Math.min(1, g * lumMod),
+          b: Math.min(1, b * lumMod),
+          h,
+          rough: seam ? 0.96 : 0.84 + (c1 - 0.5) * 0.14,
+        };
+      })
+    );
   }
 
   private generatePBRSet(
@@ -1248,6 +1353,164 @@ export class MaterialLibrary {
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
+    });
+  }
+
+  /** Organic high-resolution directional ballistic blood splatter decal for floors & walls */
+  private makeBloodSplatterMaterial(seedInit: number): THREE.MeshBasicMaterial {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 256);
+
+    let seed = seedInit * 9187;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return (seed & 0xffffff) / 0x1000000;
+    };
+
+    // Dark crimson coagulated core pool
+    const coreGrad = ctx.createRadialGradient(128, 128, 6, 128, 128, 66);
+    coreGrad.addColorStop(0, 'rgba(72, 4, 8, 0.95)');
+    coreGrad.addColorStop(0.48, 'rgba(128, 10, 16, 0.88)');
+    coreGrad.addColorStop(0.85, 'rgba(155, 16, 22, 0.45)');
+    coreGrad.addColorStop(1, 'rgba(155, 16, 22, 0)');
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.ellipse(128, 128, 56 + rand() * 14, 48 + rand() * 16, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Irregular arterial splatter lobes & radial velocity streaks
+    for (let i = 0; i < 34; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = 24 + Math.pow(rand(), 0.72) * 92;
+      const px = 128 + Math.cos(ang) * dist;
+      const py = 128 + Math.sin(ang) * dist;
+      const rLen = 6 + rand() * 18;
+      const rWid = 2.5 + rand() * 7.5;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      ctx.fillStyle =
+        i % 3 === 0 ? 'rgba(84, 6, 10, 0.92)' : 'rgba(138, 12, 18, 0.84)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rLen, rWid, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Fine satellite arterial micro-droplets around perimeter
+    for (let i = 0; i < 42; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = 50 + rand() * 68;
+      ctx.fillStyle = 'rgba(122, 10, 16, 0.82)';
+      ctx.beginPath();
+      ctx.arc(
+        128 + Math.cos(ang) * dist,
+        128 + Math.sin(ang) * dist,
+        1.4 + rand() * 3.2,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+  }
+
+  /** Glowing Garmin/Suunto-style Spec-Ops digital military GPS watch dial */
+  private makeTacticalWatchFaceMaterial(): THREE.MeshBasicMaterial {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#070b10';
+    ctx.fillRect(0, 0, 128, 128);
+
+    // Outer compass tick ring
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(64, 64, 58, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(64 + Math.cos(a) * 48, 64 + Math.sin(a) * 48);
+      ctx.lineTo(64 + Math.cos(a) * 56, 64 + Math.sin(a) * 56);
+      ctx.stroke();
+    }
+
+    // Crisp illuminated Spec-Ops GPS heading & time
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '900 16px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('N 042°', 64, 38);
+
+    ctx.fillStyle = '#4ade80';
+    ctx.font = '900 30px monospace';
+    ctx.fillText('23:47', 64, 74);
+
+    // Heartbeat ECG line + status dot
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(26, 98);
+    ctx.lineTo(48, 98);
+    ctx.lineTo(54, 86);
+    ctx.lineTo(61, 106);
+    ctx.lineTo(68, 92);
+    ctx.lineTo(74, 98);
+    ctx.lineTo(102, 98);
+    ctx.stroke();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({ map: tex });
+  }
+
+  /** Velcro Black-Ops IR Callsign & Subdued Flag Sleeve Patch */
+  private makeSpecOpsPatchMaterial(accentHex: string, code: string): THREE.MeshStandardMaterial {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 64;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#14171c';
+    ctx.fillRect(0, 0, 128, 64);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(3, 3, 122, 58);
+    // Subdued 3-bar Spec-Ops flag motif on left + IR callsign right
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(10, 12, 42, 12);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(10, 26, 42, 12);
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(10, 40, 42, 12);
+    ctx.fillStyle = accentHex;
+    ctx.font = '900 20px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(code, 88, 33);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.82,
+      metalness: 0.12,
     });
   }
 

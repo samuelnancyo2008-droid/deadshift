@@ -174,9 +174,10 @@ export class MatchSimulation {
       );
     }
 
-    // Fill empty 3v3 slots with tactical bots (in bomb_defuse mode)
-    const fillBots = opts.fillWithBots ?? opts.mode === 'bomb_defuse';
-    if (opts.mode === 'bomb_defuse' && fillBots) {
+    // Fill empty 3v3 slots with tactical bots (in team_deathmatch & bomb_defuse modes)
+    const isCombatMode = opts.mode === 'bomb_defuse' || opts.mode === 'team_deathmatch';
+    const fillBots = opts.fillWithBots ?? isCombatMode;
+    if (isCombatMode && fillBots) {
       const botNamesAtk = ['KRONOS', 'VEGA', 'DRAKE'];
       const botNamesDef = ['WARDEN', 'SPECTRE', 'BASTION'];
       for (const team of ['attack', 'defense'] as TeamId[]) {
@@ -253,6 +254,8 @@ export class MatchSimulation {
       burstCount: 0,
       flashIntensity: 0,
       flinchTimer: 0,
+      respawnTimer: 0,
+      spawnProtectionTimer: 0,
       hasBomb: false,
       isPlanting: false,
       isDefusing: false,
@@ -290,6 +293,10 @@ export class MatchSimulation {
     } else {
       this.phase = 'freeze';
       this.phaseTimer = MATCH_RULES.FREEZE_TIME;
+      if (this.mode === 'team_deathmatch') {
+        this.scoreAttack = 0;
+        this.scoreDefense = 0;
+      }
     }
 
     // Choose shared attack plan site for this round so attacker bots coordinate!
@@ -329,6 +336,9 @@ export class MatchSimulation {
       p.burstCount = 0;
       p.flashIntensity = 0;
       p.flinchTimer = 0;
+      p.respawnTimer = 0;
+      p.spawnProtectionTimer =
+        this.mode === 'team_deathmatch' ? MATCH_RULES.SPAWN_PROTECTION_TIME : 0;
       p.hasBomb = false;
       p.isPlanting = false;
       p.isDefusing = false;
@@ -361,6 +371,17 @@ export class MatchSimulation {
           fuseTimer: MATCH_RULES.BOMB_FUSE_TIME,
         };
       }
+    } else {
+      this.bomb = {
+        status: 'defused',
+        carrierId: null,
+        pos: { x: 0, y: -99, z: 0 },
+        site: null,
+        plantProgress: 0,
+        defuseProgress: 0,
+        defuserId: null,
+        fuseTimer: 0,
+      };
     }
   }
 
@@ -388,11 +409,13 @@ export class MatchSimulation {
     this.lagRewindMs.set(playerId, clamp(rewindMs, 0, 180));
   }
 
-  /** Free loadout change during freeze-time (or anytime on Shooting Range!) */
+  /** Free loadout change during freeze-time, TDM respawn/spawn-protection, or anytime on Shooting Range! */
   public updateLoadout(playerId: string, raw: Partial<PlayerLoadout>): boolean {
     const p = this.players.find((x) => x.id === playerId);
     if (!p) return false;
-    if (this.mode !== 'shooting_range' && this.phase !== 'freeze') {
+    const tdmFreeWindow =
+      this.mode === 'team_deathmatch' && (!p.alive || p.spawnProtectionTimer > 0);
+    if (this.mode !== 'shooting_range' && this.phase !== 'freeze' && !tdmFreeWindow) {
       return false;
     }
     this.preTakeoverLoadouts.delete(playerId);
@@ -517,7 +540,17 @@ export class MatchSimulation {
     const frozen = this.phase === 'freeze' || this.phase === 'round_end' || this.phase === 'match_end';
 
     for (const p of this.players) {
-      if (!p.alive) continue;
+      if (!p.alive) {
+        if (this.mode === 'team_deathmatch' && this.phase === 'live') {
+          if (p.respawnTimer > 0) {
+            p.respawnTimer = Math.max(0, p.respawnTimer - dt);
+          }
+          if (p.respawnTimer <= 0) {
+            this.respawnPlayerTDM(p);
+          }
+        }
+        continue;
+      }
 
       let input: PlayerInput;
       if (p.isBot) {
@@ -532,6 +565,7 @@ export class MatchSimulation {
           bomb: this.bomb,
           smokes: this.smokes,
           phase: this.phase,
+          mode: this.mode,
           simTime: this.simTime,
           dt,
           recentSounds: this.recentSounds,
@@ -619,12 +653,27 @@ export class MatchSimulation {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
         this.phase = 'live';
-        this.phaseTimer = MATCH_RULES.ROUND_TIME;
+        this.phaseTimer =
+          this.mode === 'team_deathmatch'
+            ? MATCH_RULES.TDM_ROUND_TIME
+            : MATCH_RULES.ROUND_TIME;
       }
     } else if (this.phase === 'live') {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
-        this.endRound('defense', 'Zeit abgelaufen – Verteidiger sichern das Werk.');
+        if (this.mode === 'team_deathmatch') {
+          const winner: TeamId =
+            this.scoreAttack >= this.scoreDefense ? 'attack' : 'defense';
+          const reason =
+            this.scoreAttack === this.scoreDefense
+              ? `5:00 abgelaufen — Unentschieden (${this.scoreAttack}:${this.scoreDefense})!`
+              : winner === 'attack'
+                ? `5:00 abgelaufen — Shadow Task Force siegt (${this.scoreAttack}:${this.scoreDefense})!`
+                : `5:00 abgelaufen — Ghost Division siegt (${this.scoreDefense}:${this.scoreAttack})!`;
+          this.endRound(winner, reason);
+        } else {
+          this.endRound('defense', 'Zeit abgelaufen – Verteidiger sichern das Gebiet.');
+        }
       }
     } else if (this.phase === 'bomb_planted') {
       this.bomb.fuseTimer -= dt;
@@ -669,7 +718,10 @@ export class MatchSimulation {
     } else if (this.phase === 'round_end') {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
-        if (
+        if (this.mode === 'team_deathmatch') {
+          // Seamless next 5-minute TDM round!
+          this.startRound(this.roundNumber + 1);
+        } else if (
           this.scoreAttack >= MATCH_RULES.MAX_WINS ||
           this.scoreDefense >= MATCH_RULES.MAX_WINS
         ) {
@@ -687,6 +739,62 @@ export class MatchSimulation {
     }
   }
 
+  /** Smart anti-spawn-trap respawn for 5-minute TDM with full 3.0s spawn protection! */
+  private respawnPlayerTDM(p: PlayerState): void {
+    const spawns = p.team === 'attack' ? this.map.attackSpawns : this.map.defenseSpawns;
+    const aliveEnemies = this.players.filter((o) => o.alive && o.team !== p.team);
+    let chosen = spawns[Math.floor(this.rng() * spawns.length)];
+    let bestMinDist = -1;
+
+    for (const sp of spawns) {
+      let minEnemyDist = Infinity;
+      for (const e of aliveEnemies) {
+        const d = vec3Dist(sp.pos, e.pos);
+        if (d < minEnemyDist) minEnemyDist = d;
+      }
+      if (minEnemyDist > bestMinDist) {
+        bestMinDist = minEnemyDist;
+        chosen = sp;
+      }
+    }
+
+    p.alive = true;
+    p.hp = MATCH_RULES.PLAYER_MAX_HP;
+    p.armor = MATCH_RULES.PLAYER_MAX_ARMOR;
+    p.pos = { ...chosen.pos };
+    p.vel = { x: 0, y: 0, z: 0 };
+    p.yaw = chosen.yaw;
+    p.pitch = 0;
+    p.onGround = true;
+    p.crouchAmount = 0;
+    p.leanAmount = 0;
+    p.adsAmount = 0;
+    p.isSprinting = false;
+    p.isWalking = false;
+    p.activeSlot = 1;
+    p.reloadTimer = 0;
+    p.reloadDuration = 0;
+    p.fireCooldown = 0;
+    p.sprintToFireTimer = 0;
+    p.equipTimer = 0.25;
+    p.recoilPitch = 0;
+    p.recoilYaw = 0;
+    p.burstCount = 0;
+    p.flashIntensity = 0;
+    p.flinchTimer = 0;
+    p.respawnTimer = 0;
+    p.spawnProtectionTimer = MATCH_RULES.SPAWN_PROTECTION_TIME;
+    p.callout = getCalloutAt(this.map, p.pos);
+    this.refillPlayerAmmo(p);
+    this.footstepDist.set(p.id, 0);
+
+    if (p.isBot) {
+      const nextSite: 'A' | 'B' = this.rng() < 0.5 ? 'A' : 'B';
+      const roleIdx = Math.floor(this.rng() * 3);
+      this.botMemories.set(p.id, createBotMemory(roleIdx, nextSite));
+    }
+  }
+
   private swapSides(): void {
     this.swappedSides = true;
     const oldAtk = this.scoreAttack;
@@ -701,8 +809,10 @@ export class MatchSimulation {
 
   private endRound(winner: TeamId, reason: string): void {
     if (this.phase === 'round_end' || this.phase === 'match_end') return;
-    if (winner === 'attack') this.scoreAttack++;
-    else this.scoreDefense++;
+    if (this.mode !== 'team_deathmatch') {
+      if (winner === 'attack') this.scoreAttack++;
+      else this.scoreDefense++;
+    }
     this.roundWinner = winner;
     this.roundEndReason = reason;
     this.phase = 'round_end';
@@ -739,6 +849,9 @@ export class MatchSimulation {
     p.equipTimer = Math.max(0, p.equipTimer - dt);
     p.flinchTimer = Math.max(0, p.flinchTimer - dt);
     p.flashIntensity = Math.max(0, p.flashIntensity - dt * 0.42);
+    if (!frozen && p.spawnProtectionTimer > 0) {
+      p.spawnProtectionTimer = Math.max(0, p.spawnProtectionTimer - dt);
+    }
 
     // Slot switching
     if (input.slot !== p.activeSlot) {
@@ -1226,6 +1339,7 @@ export class MatchSimulation {
       dmg = Math.max(1, Math.round(dmg * MATCH_RULES.FRIENDLY_FIRE_MULT));
     }
 
+    const shotDir = vec3Norm(vec3Sub(hitPoint, getPlayerEyePosition(shooter)));
     this.applyDamage(
       shooter,
       victim,
@@ -1234,7 +1348,8 @@ export class MatchSimulation {
       zone === 'head',
       isWallbang,
       hitPoint,
-      zone
+      zone,
+      shotDir
     );
   }
 
@@ -1274,9 +1389,12 @@ export class MatchSimulation {
     headshot: boolean,
     wallbang: boolean,
     hitPoint: Vec3,
-    zone: HitZone = 'body'
+    zone: HitZone = 'body',
+    shotDir: Vec3 = { x: 0, y: 0.15, z: -1 }
   ): void {
     if (!victim.alive || damage <= 0) return;
+    // 3.0s Spawn Protection: complete damage immunity against enemy fire, explosives & fire!
+    if (victim.spawnProtectionTimer > 0) return;
 
     // Tactical Ballistic Armor absorbs 50% of head/body/explosive damage (legs bypass kevlar)
     let armorDamage = 0;
@@ -1324,12 +1442,17 @@ export class MatchSimulation {
     this.pendingEvents.push({
       type: 'blood',
       pos: hitPoint,
+      dir: shotDir,
+      damage: totalDamage,
       headshot,
       victimId: victim.id,
     });
 
     if (killed) {
       victim.alive = false;
+      if (this.mode === 'team_deathmatch') {
+        victim.respawnTimer = MATCH_RULES.TDM_RESPAWN_TIME;
+      }
       const proxyBotId = this.takenOverBotIds.get(victim.id);
       const proxyBot = proxyBotId
         ? this.players.find((x) => x.id === proxyBotId)
@@ -1375,6 +1498,10 @@ export class MatchSimulation {
         } else if (attacker.id !== victim.id) {
           attacker.kills++;
           if (headshot) attacker.headshots++;
+          if (this.mode === 'team_deathmatch') {
+            if (attacker.team === 'attack') this.scoreAttack++;
+            else this.scoreDefense++;
+          }
         }
       }
 

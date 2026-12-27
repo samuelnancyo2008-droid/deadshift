@@ -658,4 +658,93 @@ describe('DEADSHIFT WERK 04 Map, Hardcore Bomb/Defuse Rules & Tactical Bot AI', 
     expect(allBlockedEdges).toEqual([]);
     expect(allStairFailures).toEqual([]);
   });
+
+  it('runs 5-minute Team Deathmatch with 2s fast start, 3s spawn protection immunity, directional blood & 2.5s auto-respawn', () => {
+    const sim = new MatchSimulation({
+      mode: 'team_deathmatch',
+      mapId: 'haven_coast',
+      botDifficulty: 'tactician',
+      humans: [
+        { id: 'atk1', name: 'Shadow1', team: 'attack' },
+        { id: 'def1', name: 'Ghost1', team: 'defense' },
+      ],
+      fillWithBots: false,
+      seed: 808,
+    });
+
+    // 1. Shortened 2.0s freeze start!
+    expect(sim.phase).toBe('freeze');
+    expect(sim.phaseTimer).toBe(2.0);
+
+    // Step 2.1s -> transitions cleanly into live 5:00 (300s) TDM round!
+    for (let i = 0; i < 130; i++) {
+      sim.step(1 / 60);
+    }
+    expect(sim.phase).toBe('live');
+    expect(sim.phaseTimer).toBeGreaterThan(295);
+    expect(sim.phaseTimer).toBeLessThanOrEqual(300);
+
+    const atk = sim.players.find((p) => p.id === 'atk1')!;
+    const def = sim.players.find((p) => p.id === 'def1')!;
+    // Both players still have active 3.0s spawn protection!
+    expect(def.spawnProtectionTimer).toBeGreaterThan(2.5);
+
+    // 2. Shooting a spawn-protected enemy deals 0 damage!
+    atk.pos = { x: 0, y: 0, z: 20 };
+    atk.yaw = 0;
+    atk.pitch = 0;
+    atk.adsAmount = 1;
+    def.pos = { x: 0, y: 0, z: 16 };
+    const hpBeforeProtectedShot = def.hp;
+    sim.setPlayerInput(
+      'atk1',
+      idleInput({ yaw: 0, pitch: -0.02, ads: true, fire: true, fireJustPressed: true })
+    );
+    sim.step(1 / 60);
+    expect(def.hp).toBe(hpBeforeProtectedShot);
+
+    // 3. Advance 3.1s until spawn protection expires, then shoot -> causes damage + directional blood event!
+    sim.setPlayerInput('atk1', idleInput());
+    for (let i = 0; i < 190; i++) {
+      sim.step(1 / 60);
+    }
+    expect(def.spawnProtectionTimer).toBe(0);
+
+    atk.pos = { x: 0, y: 0, z: 20 };
+    atk.yaw = 0;
+    atk.pitch = 0;
+    atk.adsAmount = 1;
+    atk.fireCooldown = 0;
+    def.pos = { x: 0, y: 0, z: 16 };
+    def.hp = 20;
+    def.armor = 0;
+    sim.setPlayerInput(
+      'atk1',
+      idleInput({ yaw: 0, pitch: -0.04, ads: true, fire: true, fireJustPressed: true })
+    );
+    const killSnap = sim.step(1 / 60);
+
+    // Verify blood event emitted with directional vector + kill increments team score + starts 2.5s respawn!
+    const bloodEv = killSnap.events.find((e) => e.type === 'blood');
+    expect(bloodEv).toBeDefined();
+    if (bloodEv && bloodEv.type === 'blood') {
+      expect(bloodEv.dir.z).toBeLessThan(-0.5);
+      expect(bloodEv.damage).toBeGreaterThan(0);
+    }
+    expect(def.alive).toBe(false);
+    expect(sim.scoreAttack).toBe(1);
+    expect(def.respawnTimer).toBeGreaterThan(2.0);
+    // Loadout change allowed while waiting to respawn in TDM!
+    expect(sim.updateLoadout('def1', { primary: 'vector9' })).toBe(true);
+
+    // 4. Advance 2.6s -> player automatically respawns with full HP/AP and fresh 3.0s spawn protection!
+    sim.setPlayerInput('atk1', idleInput());
+    for (let i = 0; i < 160; i++) {
+      sim.step(1 / 60);
+    }
+    expect(def.alive).toBe(true);
+    expect(def.hp).toBe(MATCH_RULES.PLAYER_MAX_HP);
+    expect(def.armor).toBe(MATCH_RULES.PLAYER_MAX_ARMOR);
+    expect(def.spawnProtectionTimer).toBeGreaterThan(2.5);
+  });
 });

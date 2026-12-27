@@ -1,5 +1,6 @@
 import type {
   GrenadeType,
+  MapArchStyle,
   SimEvent,
   SurfaceMaterial,
   Vec3,
@@ -7,23 +8,26 @@ import type {
 } from '@deadshift/shared';
 
 /**
- * DEADSHIFT 3D Spatial Concrete Audio Engine (Web Audio API)
- * - HRTF 3D panning + distance attenuation
- * - Concrete hall reverb impulse response
- * - Vertical floor-occlusion lowpass filter (footsteps/shots above or below you sound muffled!)
- * - Distinct surface footsteps: Concrete / Steel Stairs / Courtyard Gravel
- * - Distinct weapon & suppressor signatures
- * - Mild flashbang tinnitus + realistic grenade bounces + spatial escalating bomb beep
- * - Hardcore rule: NO arcade kill-confirm chime or bullet hitmarker beep!
+ * DEADSHIFT v8 — Studio-Grade 3D Spatial Ballistic Audio Engine (Web Audio API)
+ * - Master film bus with DynamicsCompressor + subtle SPL tape-punch WaveShaper
+ * - 5-layer realistic firearm synthesis (Supersonic Crack, Muzzle Sub-Bass, Powder Body,
+ *   Weapon-Specific Mechanical Action — AK Bolt, M870 Pump CHK-CHK, AX-50 Bolt Cycle,
+ *   authentic Suppressed Gas-Baffle pfft-THWACK — plus Biome-Matched Stereo Convolution Reverb!)
+ * - Supersonic Bullet WHIZ/SNAP on enemy near-misses (<3.4m from head)
+ * - Delayed Brass Shell Casing Clinks, Wet Flesh/Helmet Headshot Foley & 4-Stage Reload Sounds
+ * - Vertical floor-occlusion lowpass filter (EG vs 1. OG)
  */
 export class SpatialAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private shaper: WaveShaperNode | null = null;
   private reverbNode: ConvolverNode | null = null;
   private reverbSend: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private listenerPos: Vec3 = { x: 0, y: 1.6, z: 0 };
-  private volume = 0.8;
+  private volume = 0.85;
+  private currentBiome: MapArchStyle = 'industrial_ruhr';
 
   public unlock(): void {
     if (!this.ctx) {
@@ -33,20 +37,43 @@ export class SpatialAudioEngine {
           .webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
+
+      // Cinema Master Bus: Soft SPL Saturation -> Bus Compressor -> Master Gain -> Output
+      this.shaper = this.ctx.createWaveShaper();
+      this.shaper.curve = this.makeSoftClipCurve(1.65);
+      this.shaper.oversample = '2x';
+
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(-12, this.ctx.currentTime);
+      this.compressor.knee.setValueAtTime(14, this.ctx.currentTime);
+      this.compressor.ratio.setValueAtTime(4.2, this.ctx.currentTime);
+      this.compressor.attack.setValueAtTime(0.002, this.ctx.currentTime);
+      this.compressor.release.setValueAtTime(0.14, this.ctx.currentTime);
+
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.volume;
+
+      this.shaper.connect(this.compressor);
+      this.compressor.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
 
-      this.noiseBuffer = this.createNoiseBuffer(this.ctx, 1.8);
+      this.noiseBuffer = this.createNoiseBuffer(this.ctx, 2.2);
       this.reverbNode = this.ctx.createConvolver();
-      this.reverbNode.buffer = this.createConcreteReverbImpulse(this.ctx, 1.35);
+      this.reverbNode.buffer = this.createBiomeReverbImpulse(this.ctx, this.currentBiome);
       this.reverbSend = this.ctx.createGain();
-      this.reverbSend.gain.value = 0.32;
+      this.reverbSend.gain.value = 0.36;
       this.reverbSend.connect(this.reverbNode);
-      this.reverbNode.connect(this.masterGain);
+      this.reverbNode.connect(this.compressor);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
+    }
+  }
+
+  public setBiomeReverb(archStyle: MapArchStyle): void {
+    this.currentBiome = archStyle;
+    if (this.ctx && this.reverbNode) {
+      this.reverbNode.buffer = this.createBiomeReverbImpulse(this.ctx, archStyle);
     }
   }
 
@@ -82,6 +109,20 @@ export class SpatialAudioEngine {
     }
   }
 
+  private getBusInput(): AudioNode | null {
+    return this.shaper ?? this.masterGain;
+  }
+
+  private makeSoftClipCurve(amount: number): Float32Array<ArrayBuffer> {
+    const samples = 512;
+    const curve = new Float32Array(new ArrayBuffer(samples * 4));
+    for (let i = 0; i < samples; i++) {
+      const x = (i * 2) / samples - 1;
+      curve[i] = Math.tanh(x * amount) / Math.tanh(amount);
+    }
+    return curve;
+  }
+
   private createNoiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
     const len = Math.floor(ctx.sampleRate * seconds);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -92,25 +133,38 @@ export class SpatialAudioEngine {
     return buf;
   }
 
-  /** Procedural impulse response simulating an abandoned raw concrete warehouse/stairwell */
-  private createConcreteReverbImpulse(
-    ctx: AudioContext,
-    durationSec: number
-  ): AudioBuffer {
-    const len = Math.floor(ctx.sampleRate * durationSec);
+  /** Biome-tailored Stereo Convolution Reverb (Skyscraper Canyon / Alpine Valley / Stone Plaza / Concrete Hall) */
+  private createBiomeReverbImpulse(ctx: AudioContext, arch: MapArchStyle): AudioBuffer {
+    const dur =
+      arch === 'arctic_tech'
+        ? 2.15
+        : arch === 'cyber_tokyo'
+          ? 1.65
+          : arch === 'industrial_ruhr'
+            ? 1.5
+            : 1.25;
+    const decayExp = arch === 'arctic_tech' ? 2.1 : arch === 'cyber_tokyo' ? 2.4 : 2.9;
+    const len = Math.floor(ctx.sampleRate * dur);
     const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+
+    const slap1 = Math.floor(ctx.sampleRate * (arch === 'cyber_tokyo' ? 0.048 : 0.026));
+    const slap2 = Math.floor(ctx.sampleRate * (arch === 'arctic_tech' ? 0.14 : 0.068));
+    const slap3 = Math.floor(ctx.sampleRate * (arch === 'arctic_tech' ? 0.28 : 0.115));
+
     for (let ch = 0; ch < 2; ch++) {
       const data = buf.getChannelData(ch);
+      let lpState = 0;
+      const lpAlpha = arch === 'arctic_tech' ? 0.18 : arch === 'cyber_tokyo' ? 0.42 : 0.32;
       for (let i = 0; i < len; i++) {
         const t = i / len;
-        const decay = Math.pow(1 - t, 2.7);
-        // Subtle early reflections off concrete walls
-        const earlyBoost =
-          i === Math.floor(ctx.sampleRate * 0.024) ||
-          i === Math.floor(ctx.sampleRate * 0.052)
-            ? 1.5
-            : 1.0;
-        data[i] = (Math.random() * 2 - 1) * decay * 0.45 * earlyBoost;
+        const decay = Math.pow(1 - t, decayExp);
+        const white = Math.random() * 2 - 1;
+        lpState += (white - lpState) * lpAlpha;
+        let boost = 1.0;
+        if (Math.abs(i - slap1) < 18) boost = 1.85;
+        else if (Math.abs(i - slap2) < 22) boost = 1.6;
+        else if (Math.abs(i - slap3) < 28) boost = 1.45;
+        data[i] = lpState * decay * 0.54 * boost;
       }
     }
     return buf;
@@ -123,30 +177,30 @@ export class SpatialAudioEngine {
     maxDistance: number,
     reverbAmount: number
   ): AudioNode | null {
-    if (!this.ctx || !this.masterGain || !this.reverbSend) return null;
+    const busIn = this.getBusInput();
+    if (!this.ctx || !busIn || !this.reverbSend) return null;
     const panner = this.ctx.createPanner();
     panner.panningModel = 'HRTF';
     panner.distanceModel = 'inverse';
     panner.refDistance = refDistance;
     panner.maxDistance = maxDistance;
-    panner.rolloffFactor = 1.35;
+    panner.rolloffFactor = 1.28;
     panner.positionX.setValueAtTime(pos.x, this.ctx.currentTime);
     panner.positionY.setValueAtTime(pos.y, this.ctx.currentTime);
     panner.positionZ.setValueAtTime(pos.z, this.ctx.currentTime);
 
-    // Floor-occlusion muffling when sound is on another story (EG vs 1. OG, >2.4m delta Y)
     const floorDiff = Math.abs(pos.y - this.listenerPos.y);
     let outputNode: AudioNode = panner;
     if (floorDiff > 2.4) {
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(580, this.ctx.currentTime);
+      lp.frequency.setValueAtTime(620, this.ctx.currentTime);
       lp.Q.value = 0.8;
       panner.connect(lp);
       outputNode = lp;
     }
 
-    outputNode.connect(this.masterGain);
+    outputNode.connect(busIn);
 
     if (reverbAmount > 0.01) {
       const revGain = this.ctx.createGain();
@@ -158,19 +212,32 @@ export class SpatialAudioEngine {
     return panner;
   }
 
-  public processEvents(events: SimEvent[], localPlayerId: string, localFlashIntensity: number): void {
+  public processEvents(
+    events: SimEvent[],
+    localPlayerId: string,
+    localFlashIntensity: number,
+    onNearMissWhiz?: (intensity: number) => void
+  ): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     for (const ev of events) {
       switch (ev.type) {
-        case 'shot':
+        case 'shot': {
+          const isLocal = ev.playerId === localPlayerId;
           this.playShot(
             ev.weaponId,
             ev.origin,
             ev.suppressed,
             ev.soundRadius,
-            ev.playerId === localPlayerId
+            isLocal
           );
+          if (!isLocal && ev.weaponId !== 'knife') {
+            const whizStrength = this.checkBulletWhiz(ev.origin, ev.endPoint);
+            if (whizStrength > 0 && onNearMissWhiz) {
+              onNearMissWhiz(whizStrength);
+            }
+          }
           break;
+        }
         case 'footstep':
           this.playFootstep(
             ev.pos,
@@ -184,7 +251,7 @@ export class SpatialAudioEngine {
           this.playImpact(ev.pos, ev.material, ev.wallbang);
           break;
         case 'reload':
-          this.playReload(ev.pos, ev.playerId === localPlayerId);
+          this.playReload(ev.pos, ev.weaponId, ev.playerId === localPlayerId);
           break;
         case 'grenade_bounce':
           this.playGrenadeBounce(ev.pos, ev.grenadeType);
@@ -214,7 +281,6 @@ export class SpatialAudioEngine {
           this.playExplosion(ev.pos, 1.8);
           break;
         case 'target_hit':
-          // Shooting range steel target ding
           this.playRangeTargetDing(ev.pos, ev.zone === 'head');
           break;
         case 'player_damage':
@@ -223,25 +289,111 @@ export class SpatialAudioEngine {
           }
           break;
         case 'blood':
+          this.playBloodFleshImpact(ev.pos, ev.headshot, ev.victimId === localPlayerId);
           break;
       }
     }
   }
 
+  /** Supersonic Bullet Near-Miss WHIZ / SNAP when an enemy round cracks within 3.4m of your head! */
+  private checkBulletWhiz(origin: Vec3, endPoint: Vec3): number {
+    if (!this.ctx || !this.noiseBuffer) return 0;
+    const vx = endPoint.x - origin.x;
+    const vy = endPoint.y - origin.y;
+    const vz = endPoint.z - origin.z;
+    const segLenSq = vx * vx + vy * vy + vz * vz;
+    if (segLenSq < 1.0) return 0;
+
+    const wx = this.listenerPos.x - origin.x;
+    const wy = this.listenerPos.y - origin.y;
+    const wz = this.listenerPos.z - origin.z;
+    const t = Math.max(0, Math.min(1, (wx * vx + wy * vy + wz * vz) / segLenSq));
+    if (t < 0.08) return 0; // shooter right next to listener
+
+    const cx = origin.x + vx * t;
+    const cy = origin.y + vy * t;
+    const cz = origin.z + vz * t;
+    const dist = Math.hypot(cx - this.listenerPos.x, cy - this.listenerPos.y, cz - this.listenerPos.z);
+    if (dist > 3.4 || dist < 0.25) return 0;
+
+    const strength = Math.max(0.2, 1 - dist / 3.4);
+    const dest = this.createSpatialBus({ x: cx, y: cy, z: cz }, 1.2, 10, 0.22);
+    if (!dest) return strength;
+
+    const now = this.ctx.currentTime;
+    // Supersonic N-wave crack + Doppler air tear!
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 2.4;
+    bp.frequency.setValueAtTime(4200, now);
+    bp.frequency.exponentialRampToValueAtTime(520, now + 0.14);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.42 * strength, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    src.start(now, Math.random() * 0.4);
+    src.stop(now + 0.17);
+    return strength;
+  }
+
+  /** Visceral wet ballistic flesh impact + crisp Kevlar/Helmet headshot crack! */
+  private playBloodFleshImpact(pos: Vec3, headshot: boolean, isLocalVictim: boolean): void {
+    const busIn = this.getBusInput();
+    if (!this.ctx || !this.noiseBuffer || !busIn) return;
+    const dest = isLocalVictim ? busIn : this.createSpatialBus(pos, 2.2, 26, 0.14);
+    if (!dest) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Low meaty thud
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(headshot ? 210 : 145, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.075);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(isLocalVictim ? 0.36 : 0.24, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    osc.connect(og);
+    og.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.09);
+
+    // 2. Wet ballistic crunch / Kevlar helmet crack on headshot
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(headshot ? 2900 : 1250, now);
+    bp.Q.value = headshot ? 1.8 : 1.1;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(headshot ? 0.38 : 0.22, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + (headshot ? 0.09 : 0.06));
+    nSrc.connect(bp);
+    bp.connect(ng);
+    ng.connect(dest);
+    nSrc.start(now, Math.random() * 0.5);
+    nSrc.stop(now + 0.1);
+  }
+
   private playHitConfirm(headshot: boolean, killed: boolean): void {
-    if (!this.ctx || !this.masterGain) return;
+    const busIn = this.getBusInput();
+    if (!this.ctx || !busIn) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = headshot ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(headshot ? 1480 : 620, now);
-    osc.frequency.exponentialRampToValueAtTime(headshot ? 840 : 280, now + (killed ? 0.085 : 0.05));
-    g.gain.setValueAtTime(headshot ? 0.24 : 0.16, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + (killed ? 0.095 : 0.055));
+    osc.frequency.setValueAtTime(headshot ? 1620 : 640, now);
+    osc.frequency.exponentialRampToValueAtTime(headshot ? 880 : 280, now + (killed ? 0.09 : 0.05));
+    g.gain.setValueAtTime(headshot ? 0.24 : 0.15, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + (killed ? 0.1 : 0.055));
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(busIn);
     osc.start(now);
-    osc.stop(now + 0.1);
+    osc.stop(now + 0.11);
   }
 
   private playShot(
@@ -251,91 +403,198 @@ export class SpatialAudioEngine {
     soundRadius: number,
     isLocal: boolean
   ): void {
-    if (!this.ctx || !this.noiseBuffer || !this.masterGain) return;
+    const busIn = this.getBusInput();
+    if (!this.ctx || !this.noiseBuffer || !busIn) return;
     const now = this.ctx.currentTime;
     const dest = isLocal
-      ? this.masterGain
-      : this.createSpatialBus(pos, 2.2, Math.max(12, soundRadius), suppressed ? 0.12 : 0.62);
+      ? busIn
+      : this.createSpatialBus(pos, 2.8, Math.max(16, soundRadius), suppressed ? 0.14 : 0.68);
     if (!dest) return;
 
     if (weaponId === 'knife') {
-      // Quick air slash
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const bp = this.ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1600, now);
-      bp.frequency.exponentialRampToValueAtTime(520, now + 0.11);
+      bp.frequency.setValueAtTime(1900, now);
+      bp.frequency.exponentialRampToValueAtTime(480, now + 0.12);
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.28, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      g.gain.setValueAtTime(0.32, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
       src.connect(bp);
       bp.connect(g);
       g.connect(dest);
       src.start(now);
-      src.stop(now + 0.13);
+      src.stop(now + 0.14);
       return;
     }
 
-    // Add local reverb send for own unsuppressed shots inside concrete hall
-    if (isLocal && !suppressed && this.reverbSend) {
-      const locRev = this.ctx.createGain();
-      locRev.gain.value = weaponId === 'longshot' ? 0.55 : 0.34;
-      locRev.connect(this.reverbSend);
-      this.synthGunshotLayers(weaponId, suppressed, now, dest, locRev);
-    } else {
-      this.synthGunshotLayers(weaponId, suppressed, now, dest, null);
+    let localReverb: GainNode | null = null;
+    if (isLocal && this.reverbSend) {
+      localReverb = this.ctx.createGain();
+      localReverb.gain.value = suppressed
+        ? 0.12
+        : weaponId === 'longshot'
+          ? 0.72
+          : weaponId === 'breacher' || weaponId === 'magnum'
+            ? 0.56
+            : 0.44;
+      localReverb.connect(this.reverbSend);
     }
+
+    this.synthGunshotLayers(weaponId, suppressed, now, dest, localReverb, isLocal);
   }
 
+  /**
+   * 5-Layer Studio Ballistic Firearm Synthesis:
+   * 1) Sub-ms Supersonic Shockwave Crack
+   * 2) Calibrated Muzzle-Blast Chest Sub-Bass Punch
+   * 3) Powder Combustion Mid-Body Bark
+   * 4) Weapon-Specific Steel Mechanical Bolt / Pump CHK-CHK / Sniper Bolt Cycle
+   * 5) Delayed Metallic Brass Shell Casing Clinks on Local Fire!
+   */
   private synthGunshotLayers(
     weaponId: WeaponId,
     suppressed: boolean,
     now: number,
     dest: AudioNode,
-    extraReverb: AudioNode | null
+    extraReverb: AudioNode | null,
+    isLocal: boolean
   ): void {
     if (!this.ctx || !this.noiseBuffer) return;
 
-    const isHeavy = weaponId === 'longshot' || weaponId === 'breacher' || weaponId === 'magnum';
+    const pitchVar = 0.96 + Math.random() * 0.08;
+    const isSniper = weaponId === 'longshot';
+    const isShotgun = weaponId === 'breacher';
+    const isRevolver = weaponId === 'magnum';
+    const isDmr = weaponId === 'marksman';
     const isSmg = weaponId === 'vector9' || weaponId === 'p900';
+    const isHeavy = isSniper || isShotgun || isRevolver || isDmr;
 
-    // 1. Noise crack / transient
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = this.noiseBuffer;
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = suppressed ? 'bandpass' : 'lowpass';
-    const startFreq = suppressed ? 2400 : isHeavy ? 2600 : isSmg ? 3800 : 3200;
-    const endFreq = suppressed ? 900 : isHeavy ? 260 : 480;
-    const dur = suppressed ? 0.085 : weaponId === 'longshot' ? 0.38 : isHeavy ? 0.28 : 0.17;
-    filter.frequency.setValueAtTime(startFreq, now);
-    filter.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+    // --- LAYER 1: SUB-MILLISECOND SUPERSONIC TRANSIENT CRACK ---
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.noiseBuffer;
+    const crackHp = this.ctx.createBiquadFilter();
+    crackHp.type = suppressed ? 'bandpass' : 'highpass';
+    crackHp.frequency.setValueAtTime((suppressed ? 2400 : isSmg ? 3400 : 2600) * pitchVar, now);
+    const crackG = this.ctx.createGain();
+    const crackPeak = suppressed ? 0.28 : isSniper ? 0.92 : isHeavy ? 0.8 : 0.68;
+    const crackDur = suppressed ? 0.022 : isSniper ? 0.055 : 0.032;
+    crackG.gain.setValueAtTime(crackPeak, now);
+    crackG.gain.exponentialRampToValueAtTime(0.001, now + crackDur);
+    crack.connect(crackHp);
+    crackHp.connect(crackG);
+    crackG.connect(dest);
+    if (extraReverb) crackG.connect(extraReverb);
+    crack.start(now, Math.random() * 0.6);
+    crack.stop(now + crackDur + 0.015);
 
-    const nGain = this.ctx.createGain();
-    const peak = suppressed ? 0.24 : weaponId === 'longshot' ? 0.72 : isHeavy ? 0.6 : 0.46;
-    nGain.gain.setValueAtTime(peak, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    // --- LAYER 2: MUZZLE BLAST PRESSURE SUB-BASS THUMP ---
+    const subOsc = this.ctx.createOscillator();
+    subOsc.type = suppressed ? 'sine' : 'triangle';
+    const subStart = (suppressed ? 210 : isSniper ? 132 : isShotgun ? 118 : isSmg ? 210 : 162) * pitchVar;
+    const subEnd = suppressed ? 52 : isSniper || isShotgun ? 26 : 36;
+    const subDur = suppressed ? 0.052 : isSniper ? 0.24 : isShotgun ? 0.2 : 0.135;
+    subOsc.frequency.setValueAtTime(subStart, now);
+    subOsc.frequency.exponentialRampToValueAtTime(subEnd, now + subDur);
+    const subG = this.ctx.createGain();
+    subG.gain.setValueAtTime(suppressed ? 0.22 : isSniper ? 0.88 : isShotgun ? 0.82 : isHeavy ? 0.64 : 0.52, now);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + subDur);
+    subOsc.connect(subG);
+    subG.connect(dest);
+    subOsc.start(now);
+    subOsc.stop(now + subDur + 0.02);
 
-    noise.connect(filter);
-    filter.connect(nGain);
-    nGain.connect(dest);
-    if (extraReverb) nGain.connect(extraReverb);
-    noise.start(now);
-    noise.stop(now + dur + 0.02);
+    // --- LAYER 3: POWDER COMBUSTION BODY & URBAN CANYON BARK ---
+    const body = this.ctx.createBufferSource();
+    body.buffer = this.noiseBuffer;
+    const bodyFlt = this.ctx.createBiquadFilter();
+    bodyFlt.type = suppressed ? 'bandpass' : 'lowpass';
+    const fStart = (suppressed ? 1750 : isSniper ? 2200 : isShotgun ? 1850 : isSmg ? 3400 : 2750) * pitchVar;
+    const fEnd = suppressed ? 440 : isSniper ? 180 : isShotgun ? 210 : 340;
+    const bodyDur = suppressed ? 0.08 : isSniper ? 0.46 : isShotgun ? 0.34 : isHeavy ? 0.27 : 0.21;
+    bodyFlt.frequency.setValueAtTime(fStart, now);
+    bodyFlt.frequency.exponentialRampToValueAtTime(fEnd, now + bodyDur);
+    if (suppressed) bodyFlt.Q.value = 1.4;
+    const bodyG = this.ctx.createGain();
+    bodyG.gain.setValueAtTime(suppressed ? 0.26 : isSniper ? 0.85 : isHeavy ? 0.68 : 0.56, now);
+    bodyG.gain.exponentialRampToValueAtTime(0.001, now + bodyDur);
+    body.connect(bodyFlt);
+    bodyFlt.connect(bodyG);
+    bodyG.connect(dest);
+    if (extraReverb) bodyG.connect(extraReverb);
+    body.start(now, Math.random() * 0.8);
+    body.stop(now + bodyDur + 0.03);
 
-    // 2. Low-end punch oscillator
-    const osc = this.ctx.createOscillator();
-    osc.type = suppressed ? 'triangle' : 'sawtooth';
-    const f0 = suppressed ? 260 : weaponId === 'longshot' ? 145 : isSmg ? 220 : 175;
-    osc.frequency.setValueAtTime(f0, now);
-    osc.frequency.exponentialRampToValueAtTime(36, now + (suppressed ? 0.05 : 0.12));
-    const oGain = this.ctx.createGain();
-    oGain.gain.setValueAtTime(suppressed ? 0.14 : isHeavy ? 0.48 : 0.3, now);
-    oGain.gain.exponentialRampToValueAtTime(0.001, now + (suppressed ? 0.055 : 0.13));
-    osc.connect(oGain);
-    oGain.connect(dest);
-    osc.start(now);
-    osc.stop(now + 0.15);
+    // --- LAYER 4: METALLIC STEEL ACTION / BOLT CARRIER CLACK ---
+    const mechDelay = 0.014;
+    const mechOsc = this.ctx.createOscillator();
+    mechOsc.type = 'square';
+    mechOsc.frequency.setValueAtTime((isSmg ? 2850 : isRevolver ? 3200 : 2150) * pitchVar, now + mechDelay);
+    mechOsc.frequency.exponentialRampToValueAtTime(720, now + mechDelay + 0.032);
+    const mechBp = this.ctx.createBiquadFilter();
+    mechBp.type = 'bandpass';
+    mechBp.frequency.value = 1950;
+    mechBp.Q.value = 2.6;
+    const mechG = this.ctx.createGain();
+    mechG.gain.setValueAtTime(suppressed ? 0.22 : isLocal ? 0.16 : 0.06, now + mechDelay);
+    mechG.gain.exponentialRampToValueAtTime(0.001, now + mechDelay + 0.038);
+    mechOsc.connect(mechBp);
+    mechBp.connect(mechG);
+    mechG.connect(dest);
+    mechOsc.start(now + mechDelay);
+    mechOsc.stop(now + mechDelay + 0.045);
+
+    // Signature M870 Pump-Action CHK-CHK & AX-50 Sniper Bolt Cycle!
+    if (isLocal && isShotgun) {
+      this.playMechClick(now + 0.25, 1150, 0.18, dest);
+      this.playMechClick(now + 0.38, 1520, 0.21, dest);
+    } else if (isLocal && isSniper) {
+      this.playMechClick(now + 0.44, 1420, 0.16, dest);
+      this.playMechClick(now + 0.64, 1860, 0.19, dest);
+    }
+
+    // --- LAYER 5: DELAYED BRASS SHELL CASING CLINKS ON FLOOR ---
+    if (isLocal && !isRevolver) {
+      const t1 = now + 0.42 + Math.random() * 0.14;
+      this.playBrassClink(t1, 0.065, dest);
+      this.playBrassClink(t1 + 0.11 + Math.random() * 0.06, 0.035, dest);
+    }
+  }
+
+  private playMechClick(when: number, freq: number, vol: number, dest: AudioNode): void {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(freq, when);
+    bp.Q.value = 3.2;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, when);
+    g.gain.exponentialRampToValueAtTime(0.001, when + 0.055);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    src.start(when, Math.random() * 0.4);
+    src.stop(when + 0.065);
+  }
+
+  private playBrassClink(when: number, vol: number, dest: AudioNode): void {
+    if (!this.ctx) return;
+    const base = 4600 + Math.random() * 1400;
+    for (const mult of [1.0, 1.43]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base * mult, when);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(vol * (mult === 1 ? 1 : 0.55), when);
+      g.gain.exponentialRampToValueAtTime(0.0005, when + 0.055);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(when);
+      osc.stop(when + 0.065);
+    }
   }
 
   private playFootstep(
@@ -345,23 +604,23 @@ export class SpatialAudioEngine {
     soundRadius: number,
     isLocal: boolean
   ): void {
-    if (!this.ctx || !this.noiseBuffer || !this.masterGain) return;
+    const busIn = this.getBusInput();
+    if (!this.ctx || !this.noiseBuffer || !busIn) return;
     const now = this.ctx.currentTime;
     const dest = isLocal
-      ? this.masterGain
-      : this.createSpatialBus(pos, 1.5, Math.max(4, soundRadius), 0.22);
+      ? busIn
+      : this.createSpatialBus(pos, 1.6, Math.max(4, soundRadius), 0.24);
     if (!dest) return;
 
-    const gainScale = (isLocal ? 0.22 : 0.45) * volume;
+    const gainScale = (isLocal ? 0.24 : 0.48) * volume;
 
     if (surface === 'steel_stairs') {
-      // Unmistakable metallic stair clang!
       const osc = this.ctx.createOscillator();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(340 + Math.random() * 60, now);
-      osc.frequency.exponentialRampToValueAtTime(160, now + 0.11);
+      osc.frequency.exponentialRampToValueAtTime(155, now + 0.11);
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(gainScale * 0.7, now);
+      g.gain.setValueAtTime(gainScale * 0.72, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       osc.connect(g);
       g.connect(dest);
@@ -373,7 +632,6 @@ export class SpatialAudioEngine {
     src.buffer = this.noiseBuffer;
     const flt = this.ctx.createBiquadFilter();
     if (surface === 'gravel') {
-      // Crunchy outdoor yard gravel
       flt.type = 'bandpass';
       flt.frequency.setValueAtTime(1850 + Math.random() * 400, now);
       flt.Q.value = 1.1;
@@ -381,12 +639,11 @@ export class SpatialAudioEngine {
       flt.type = 'highpass';
       flt.frequency.setValueAtTime(950, now);
     } else {
-      // Concrete dry boot step
       flt.type = 'lowpass';
-      flt.frequency.setValueAtTime(520 + Math.random() * 120, now);
+      flt.frequency.setValueAtTime(520 + Math.random() * 140, now);
     }
 
-    const dur = surface === 'gravel' ? 0.095 : 0.065;
+    const dur = surface === 'gravel' ? 0.095 : 0.068;
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(gainScale, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + dur);
@@ -400,58 +657,67 @@ export class SpatialAudioEngine {
 
   private playImpact(pos: Vec3, material: SurfaceMaterial, wallbang: boolean): void {
     if (!this.ctx || !this.noiseBuffer) return;
-    const dest = this.createSpatialBus(pos, 1.8, 28, 0.25);
+    const dest = this.createSpatialBus(pos, 1.8, 30, 0.28);
     if (!dest) return;
     const now = this.ctx.currentTime;
 
     if (material === 'metal' || material === 'steel_stairs') {
+      // Metallic ricochet ping!
       const osc = this.ctx.createOscillator();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(1450 + Math.random() * 400, now);
-      osc.frequency.exponentialRampToValueAtTime(620, now + 0.09);
+      osc.frequency.setValueAtTime(1650 + Math.random() * 520, now);
+      osc.frequency.exponentialRampToValueAtTime(580, now + 0.11);
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.18, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       osc.connect(g);
       g.connect(dest);
       osc.start(now);
-      osc.stop(now + 0.11);
+      osc.stop(now + 0.13);
     } else {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const f = this.ctx.createBiquadFilter();
       f.type = 'bandpass';
-      f.frequency.setValueAtTime(wallbang ? 900 : 1500, now);
+      f.frequency.setValueAtTime(wallbang ? 860 : 1480, now);
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(wallbang ? 0.22 : 0.16, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      g.gain.setValueAtTime(wallbang ? 0.25 : 0.18, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.068);
       src.connect(f);
       f.connect(g);
       g.connect(dest);
-      src.start(now);
-      src.stop(now + 0.07);
+      src.start(now, Math.random() * 0.5);
+      src.stop(now + 0.08);
     }
   }
 
-  private playReload(pos: Vec3, isLocal: boolean): void {
-    if (!this.ctx || !this.masterGain) return;
-    const dest = isLocal ? this.masterGain : this.createSpatialBus(pos, 1.5, 16, 0.15);
+  /** Realistic 4-Stage Mechanical Reload Foley synced to mag release -> pull -> slap -> bolt rack! */
+  private playReload(pos: Vec3, weaponId: WeaponId, isLocal: boolean): void {
+    const busIn = this.getBusInput();
+    if (!this.ctx || !busIn) return;
+    const dest = isLocal ? busIn : this.createSpatialBus(pos, 1.5, 18, 0.18);
     if (!dest) return;
     const now = this.ctx.currentTime;
-    // Two crisp metallic mag clicks
-    for (const offset of [0.0, 0.28]) {
-      const osc = this.ctx.createOscillator();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(offset === 0 ? 780 : 1080, now + offset);
-      osc.frequency.exponentialRampToValueAtTime(320, now + offset + 0.04);
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(isLocal ? 0.12 : 0.18, now + offset);
-      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.045);
-      osc.connect(g);
-      g.connect(dest);
-      osc.start(now + offset);
-      osc.stop(now + offset + 0.05);
+    const vol = isLocal ? 0.19 : 0.22;
+
+    if (weaponId === 'breacher') {
+      // Shell clicks + final shotgun pump rack!
+      this.playMechClick(now + 0.22, 1650, vol * 0.9, dest);
+      this.playMechClick(now + 0.72, 1720, vol * 0.95, dest);
+      this.playMechClick(now + 1.25, 1180, vol * 1.15, dest);
+      this.playMechClick(now + 1.42, 1580, vol * 1.25, dest);
+      return;
     }
+
+    // Stage 1: Mag catch click
+    this.playMechClick(now + 0.05, 1950, vol * 0.8, dest);
+    // Stage 2: Mag slide out
+    this.playMechClick(now + 0.34, 920, vol * 0.85, dest);
+    // Stage 3: Fresh magazine positive lock-slap!
+    this.playMechClick(now + 1.05, 1280, vol * 1.15, dest);
+    // Stage 4: Heavy metallic charging-handle rack KLA-CHACK!
+    this.playMechClick(now + 1.42, 2200, vol * 1.05, dest);
+    this.playMechClick(now + 1.56, 1650, vol * 1.2, dest);
   }
 
   private playGrenadeBounce(pos: Vec3, type: GrenadeType): void {
@@ -495,22 +761,22 @@ export class SpatialAudioEngine {
   }
 
   private playFlashPop(pos: Vec3, localFlashIntensity: number): void {
-    if (!this.ctx || !this.noiseBuffer || !this.masterGain) return;
+    const busIn = this.getBusInput();
+    if (!this.ctx || !this.noiseBuffer || !busIn) return;
     const dest = this.createSpatialBus(pos, 3, 40, 0.6);
     const now = this.ctx.currentTime;
     if (dest) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.65, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      g.gain.setValueAtTime(0.72, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       src.connect(g);
       g.connect(dest);
       src.start(now);
-      src.stop(now + 0.28);
+      src.stop(now + 0.3);
     }
 
-    // Mild tinnitus ring if local player was flashed!
     if (localFlashIntensity > 0.22) {
       const osc = this.ctx.createOscillator();
       osc.type = 'sine';
@@ -520,7 +786,7 @@ export class SpatialAudioEngine {
       g.gain.setValueAtTime(ringVol, now);
       g.gain.exponentialRampToValueAtTime(0.0008, now + 1.9);
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(busIn);
       osc.start(now);
       osc.stop(now + 2.0);
     }
@@ -528,23 +794,37 @@ export class SpatialAudioEngine {
 
   private playExplosion(pos: Vec3, scale: number): void {
     if (!this.ctx || !this.noiseBuffer) return;
-    const dest = this.createSpatialBus(pos, 4.5, 70, 0.75);
+    const dest = this.createSpatialBus(pos, 4.5, 75, 0.85);
     if (!dest) return;
     const now = this.ctx.currentTime;
+    // Sub-bass shockwave boom
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(92, now);
+    sub.frequency.exponentialRampToValueAtTime(22, now + 0.65 * scale);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(Math.min(0.95, 0.82 * scale), now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.72 * scale);
+    sub.connect(sg);
+    sg.connect(dest);
+    sub.start(now);
+    sub.stop(now + 0.75 * scale);
+
+    // Debris blast roar
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(920, now);
-    lp.frequency.exponentialRampToValueAtTime(95, now + 0.85 * scale);
+    lp.frequency.setValueAtTime(980, now);
+    lp.frequency.exponentialRampToValueAtTime(85, now + 0.95 * scale);
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(Math.min(0.95, 0.72 * scale), now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.9 * scale);
+    g.gain.setValueAtTime(Math.min(0.95, 0.78 * scale), now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.0 * scale);
     src.connect(lp);
     lp.connect(g);
     g.connect(dest);
     src.start(now);
-    src.stop(now + 0.95 * scale);
+    src.stop(now + 1.05 * scale);
   }
 
   private playMolotovIgnite(pos: Vec3): void {
@@ -586,7 +866,8 @@ export class SpatialAudioEngine {
   }
 
   private playBombAlert(planted: boolean): void {
-    if (!this.ctx || !this.masterGain) return;
+    const busIn = this.getBusInput();
+    if (!this.ctx || !busIn) return;
     const now = this.ctx.currentTime;
     const notes = planted ? [520, 680] : [680, 920];
     notes.forEach((f, i) => {
@@ -597,7 +878,7 @@ export class SpatialAudioEngine {
       g.gain.setValueAtTime(0.18, now + i * 0.14);
       g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.18);
       osc.connect(g);
-      g.connect(this.masterGain!);
+      g.connect(busIn);
       osc.start(now + i * 0.14);
       osc.stop(now + i * 0.14 + 0.2);
     });

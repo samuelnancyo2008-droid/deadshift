@@ -177,7 +177,7 @@ export class GameRoom {
     if (this.members.length === 0) return { ok: false, error: 'Keine Spieler im Raum.' };
 
     this.sim = new MatchSimulation({
-      mode: 'bomb_defuse',
+      mode: 'team_deathmatch',
       mapId: this.mapId,
       botDifficulty: this.botDifficulty,
       humans: this.members.map((m) => ({
@@ -296,7 +296,7 @@ export class GameRoom {
     }));
     return {
       code: this.code,
-      mode: 'bomb_defuse',
+      mode: 'team_deathmatch',
       mapId: this.mapId,
       botDifficulty: this.botDifficulty,
       inMatch: this.sim !== null,

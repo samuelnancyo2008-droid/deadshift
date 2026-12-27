@@ -165,13 +165,26 @@ const SkyDomeShader = {
   `,
 };
 
-/** Fortnite / Valorant Crisp Color Grading + 3x3 Contrast-Adaptive Sharpening (CAS) — ZERO Film Grain! */
-const TacticalGradeShader = {
+/**
+ * DEADSHIFT v8 — Black Ops Hollywood Cinematic Film Post-Processing Shader
+ * - 3x3 Contrast-Adaptive Micro-Sharpening (CAS) in the focal zone
+ * - Physical ADS Peripheral Depth-of-Field (Optical Bokeh Focus Blur around optic!)
+ * - Real-Time Volumetric Sun God-Rays & Horizontal Anamorphic Cinema Lens Flare
+ * - Ballistic Suppression Edge Pulse, Low-HP Thriller Desaturation & 1.2% 35mm Film Texture
+ * - ACES Filmic Contrast & Cool-Steel / Warm-Amber Split-Toning!
+ */
+const CinematicFilmShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
     uChromatic: { value: 0 },
-    uVignette: { value: 0.14 },
+    uSuppression: { value: 0 },
+    uAdsAmount: { value: 0 },
+    uLowHp: { value: 0 },
+    uVignette: { value: 0.22 },
+    uSunScreenPos: { value: new THREE.Vector2(0.7, 0.8) },
+    uSunStrength: { value: 0.0 },
+    uSunColor: { value: new THREE.Color('#ffe8c4') },
     uTexelSize: { value: new THREE.Vector2(1 / 1920, 1 / 1080) },
   },
   vertexShader: /* glsl */ `
@@ -185,40 +198,114 @@ const TacticalGradeShader = {
     uniform sampler2D tDiffuse;
     uniform float uTime;
     uniform float uChromatic;
+    uniform float uSuppression;
+    uniform float uAdsAmount;
+    uniform float uLowHp;
     uniform float uVignette;
+    uniform vec2 uSunScreenPos;
+    uniform float uSunStrength;
+    uniform vec3 uSunColor;
     uniform vec2 uTexelSize;
     varying vec2 vUv;
+
+    float filmHash(vec2 p) {
+      return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+    }
+
+    vec3 acesFilm(vec3 x) {
+      float a = 2.51;
+      float b = 0.03;
+      float c = 2.43;
+      float d = 0.59;
+      float e = 0.14;
+      return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+    }
 
     void main() {
       vec2 center = vUv - 0.5;
       float dist = length(center);
 
-      // Hit / explosion chromatic pulse
-      vec2 shift = center * uChromatic * 0.014;
-      float r = texture2D(tDiffuse, vUv + shift).r;
-      float g = texture2D(tDiffuse, vUv).g;
-      float b = texture2D(tDiffuse, vUv - shift).b;
-      vec3 col = vec3(r, g, b);
+      // Subtle optical corner aberration + hit/suppression chromatic kick
+      float caAmt = 0.0014 * dist + (uChromatic * 0.015 + uSuppression * 0.009);
+      vec2 shift = center * caAmt;
+      vec3 col = vec3(
+        texture2D(tDiffuse, vUv + shift).r,
+        texture2D(tDiffuse, vUv).g,
+        texture2D(tDiffuse, vUv - shift).b
+      );
 
-      // 3x3 Contrast-Adaptive Micro-Sharpening (CAS) for razor-sharp Valorant/Fortnite clarity
-      vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, uTexelSize.y)).rgb;
-      vec3 s = texture2D(tDiffuse, vUv - vec2(0.0, uTexelSize.y)).rgb;
-      vec3 e = texture2D(tDiffuse, vUv + vec2(uTexelSize.x, 0.0)).rgb;
-      vec3 w = texture2D(tDiffuse, vUv - vec2(uTexelSize.x, 0.0)).rgb;
-      vec3 blur = (n + s + e + w) * 0.25;
-      col = clamp(col + (col - blur) * 0.3, 0.0, 10.0);
+      // Physical ADS Bokeh Peripheral Depth-of-Field + Ballistic Suppression Edge Blur!
+      float edgeMask = smoothstep(0.22, 0.64, dist);
+      float blurAmount = (uAdsAmount * 2.4 + uSuppression * 3.8) * edgeMask;
+      if (blurAmount > 0.08) {
+        vec2 o = uTexelSize * blurAmount * 1.45;
+        vec3 bokeh = (
+          texture2D(tDiffuse, vUv + vec2( o.x,  o.y)).rgb +
+          texture2D(tDiffuse, vUv + vec2(-o.x,  o.y)).rgb +
+          texture2D(tDiffuse, vUv + vec2( o.x, -o.y)).rgb +
+          texture2D(tDiffuse, vUv + vec2(-o.x, -o.y)).rgb +
+          texture2D(tDiffuse, vUv + vec2( o.x * 1.4, 0.0)).rgb +
+          texture2D(tDiffuse, vUv + vec2(-o.x * 1.4, 0.0)).rgb +
+          texture2D(tDiffuse, vUv + vec2(0.0,  o.y * 1.4)).rgb +
+          texture2D(tDiffuse, vUv + vec2(0.0, -o.y * 1.4)).rgb
+        ) * 0.125;
+        col = mix(col, bokeh, clamp(edgeMask * (uAdsAmount * 0.62 + uSuppression * 0.72), 0.0, 0.85));
+      } else {
+        // 3x3 Contrast-Adaptive Micro-Sharpening (CAS) in focal center
+        vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, uTexelSize.y)).rgb;
+        vec3 s = texture2D(tDiffuse, vUv - vec2(0.0, uTexelSize.y)).rgb;
+        vec3 e = texture2D(tDiffuse, vUv + vec2(uTexelSize.x, 0.0)).rgb;
+        vec3 w = texture2D(tDiffuse, vUv - vec2(uTexelSize.x, 0.0)).rgb;
+        vec3 blur = (n + s + e + w) * 0.25;
+        col = clamp(col + (col - blur) * 0.34, 0.0, 10.0);
+      }
 
-      // Valorant Filmic S-Curve Contrast + Cool-Shadow / Warm-Highlight Split-Toning (0% Film Grain, preserves dark detail!)
+      // Real-Time Volumetric Sun God-Rays & Horizontal Anamorphic Cinema Lens Flare!
+      if (uSunStrength > 0.01) {
+        vec2 toSun = vUv - uSunScreenPos;
+        float sunDist = length(toSun * vec2(1.77, 1.0));
+        // Soft radial crepuscular light-shaft bloom
+        float rays = 0.0;
+        vec2 rayStep = (uSunScreenPos - vUv) * 0.075;
+        vec2 sampleUv = vUv;
+        for (int i = 0; i < 6; i++) {
+          sampleUv += rayStep;
+          vec3 sc = texture2D(tDiffuse, clamp(sampleUv, 0.002, 0.998)).rgb;
+          float bright = smoothstep(0.75, 1.45, dot(sc, vec3(0.3, 0.59, 0.11)));
+          rays += bright * (1.0 - float(i) * 0.13);
+        }
+        rays /= 6.0;
+        float halo = exp(-sunDist * 2.6) * 0.26;
+        // Sleek horizontal Anamorphic Blue-Gold Cinema Lens Flare Streak!
+        float streakY = exp(-abs(vUv.y - uSunScreenPos.y) * 58.0);
+        float streakX = exp(-abs(vUv.x - uSunScreenPos.x) * 2.2);
+        vec3 anamorphic = mix(vec3(0.42, 0.76, 1.0), uSunColor, 0.48) * streakY * streakX * 0.32;
+        col += (uSunColor * (halo + rays * 0.22 * exp(-sunDist * 1.15)) + anamorphic) * uSunStrength;
+      }
+
+      // Hollywood Black-Ops Filmic Contrast + Steel-Shadow / Warm-Amber Highlight Split-Toning
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(luma), col, 1.18);
-      col = clamp((col - 0.46) * 1.1 + 0.48, 0.0, 10.0);
-      vec3 shadowTint = vec3(0.96, 0.99, 1.06);
-      vec3 highTint = vec3(1.04, 1.01, 0.96);
-      col *= mix(shadowTint, highTint, smoothstep(0.16, 0.78, luma));
+      float sat = mix(1.16, 0.62, uLowHp * 0.85);
+      col = mix(vec3(luma), col, sat);
+      col = mix(col, acesFilm(col * 1.08), 0.38);
+      col = clamp((col - 0.45) * 1.14 + 0.47, 0.0, 10.0);
 
-      // Ultra-clean gentle optical edge framing
-      float vig = smoothstep(0.96, 0.32, dist * (1.0 + uVignette));
-      col *= mix(1.0 - uVignette, 1.0, vig);
+      vec3 shadowTint = vec3(0.93, 0.98, 1.07);
+      vec3 highTint = vec3(1.06, 1.01, 0.94);
+      col *= mix(shadowTint, highTint, smoothstep(0.14, 0.78, luma));
+
+      // Ultra-fine organic 35mm cinema micro-grain (subtle 1.2% weighted in mid-shadows!)
+      float grain = (filmHash(vUv * 950.0 + fract(uTime * 17.3)) - 0.5) * 0.022;
+      col += grain * (1.0 - smoothstep(0.55, 0.95, luma));
+
+      // Dynamic cinema optical vignette + crimson low-HP adrenaline rim
+      float totalVig = uVignette + uAdsAmount * 0.14 + uSuppression * 0.28 + uLowHp * 0.24;
+      float vig = smoothstep(0.95, 0.28, dist * (1.0 + totalVig));
+      col *= mix(1.0 - totalVig, 1.0, vig);
+      if (uLowHp > 0.05) {
+        float bloodEdge = smoothstep(0.32, 0.78, dist) * uLowHp;
+        col = mix(col, vec3(0.52, 0.03, 0.04), bloodEdge * 0.42);
+      }
 
       gl_FragColor = vec4(max(col, 0.0), 1.0);
     }
@@ -251,6 +338,12 @@ export class DeadshiftRenderer {
   private gradePass: ShaderPass | null = null;
   private smaaPass: SMAAPass | null = null;
   private chromaticPulse = 0;
+  private suppressionPulse = 0;
+  private cameraShake = 0;
+  private currentAdsForShader = 0;
+  private currentLowHpForShader = 0;
+  private currentSunDir = new THREE.Vector3(0.5, 0.72, 0.45).normalize();
+  private currentSunColor = new THREE.Color('#ffecc7');
 
   // Scene roots (Match World vs AAA Menu Staging Bay)
   private mapGroup = new THREE.Group();
@@ -315,6 +408,7 @@ export class DeadshiftRenderer {
   private particles: ParticleEffect[] = [];
   private tracers: TracerEffect[] = [];
   private bulletDecals: THREE.Mesh[] = [];
+  private bloodSplatterDecals: THREE.Mesh[] = [];
 
   // AAA Menu Staging Bay actors (Hero Operator + 3D Gunsmith Workbench)
   private menuHeroOperator: DetailedOperatorRig | null = null;
@@ -339,10 +433,13 @@ export class DeadshiftRenderer {
 
   private shellGeo = new THREE.CylinderGeometry(0.0055, 0.0055, 0.022, 6);
   private decalGeo = new THREE.PlaneGeometry(0.11, 0.11);
+  private bloodDecalGeo = new THREE.PlaneGeometry(1.0, 1.0);
+  private bloodMistGeo = new THREE.SphereGeometry(0.16, 7, 6);
+  private muzzleSmokeGeo = new THREE.SphereGeometry(0.055, 6, 6);
   private sparkMetalGeo = new THREE.BoxGeometry(0.028, 0.028, 0.07);
   private sparkDebrisGeo = new THREE.BoxGeometry(0.042, 0.042, 0.042);
-  private bloodGeoSmall = new THREE.SphereGeometry(0.048, 5, 5);
-  private bloodGeoLarge = new THREE.SphereGeometry(0.07, 5, 5);
+  private bloodGeoSmall = new THREE.SphereGeometry(0.038, 5, 5);
+  private bloodGeoLarge = new THREE.SphereGeometry(0.062, 6, 5);
   private bloodMatDark = new THREE.MeshBasicMaterial({ color: 0x991b1b });
   private bloodMatBright = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
 
@@ -505,7 +602,17 @@ export class DeadshiftRenderer {
   }
 
   public triggerDamageChromatic(): void {
-    this.chromaticPulse = Math.max(this.chromaticPulse, 0.85);
+    this.chromaticPulse = Math.max(this.chromaticPulse, 0.92);
+    this.cameraShake = Math.max(this.cameraShake, 0.42);
+  }
+
+  public triggerSuppression(strength: number): void {
+    this.suppressionPulse = Math.max(this.suppressionPulse, Math.min(1.0, strength));
+    this.cameraShake = Math.max(this.cameraShake, strength * 0.22);
+  }
+
+  public triggerCameraShake(amount: number): void {
+    this.cameraShake = Math.max(this.cameraShake, Math.min(1.0, amount));
   }
 
   private rebuildPostProcessing(): void {
@@ -535,11 +642,11 @@ export class DeadshiftRenderer {
       try {
         const gtao = new GTAOPass(this.scene, this.camera, w, h);
         gtao.output = GTAOPass.OUTPUT.Default;
-        gtao.blendIntensity = 0.55;
+        gtao.blendIntensity = 0.68;
         gtao.updateGtaoMaterial({
-          radius: 0.36,
-          distanceExponent: 1.8,
-          thickness: 0.7,
+          radius: 0.42,
+          distanceExponent: 1.7,
+          thickness: 0.78,
           scale: 1.0,
           samples: 16,
         });
@@ -561,14 +668,14 @@ export class DeadshiftRenderer {
 
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(w, h),
-      this.quality === 'ultra' ? 0.16 : 0.12,
-      0.34,
-      1.12
+      this.quality === 'ultra' ? 0.22 : 0.16,
+      0.38,
+      1.04
     );
     composer.addPass(bloom);
     this.bloomPass = bloom;
 
-    const grade = new ShaderPass(TacticalGradeShader);
+    const grade = new ShaderPass(CinematicFilmShader);
     grade.uniforms.uTexelSize.value.set(1 / Math.max(1, w), 1 / Math.max(1, h));
     composer.addPass(grade);
     this.gradePass = grade;
@@ -1227,6 +1334,8 @@ export class DeadshiftRenderer {
       theme.sunDir.y,
       theme.sunDir.z
     ).normalize();
+    this.currentSunDir.copy(sunNorm);
+    this.currentSunColor.set(theme.sunColor);
     const sunDirLight = new THREE.DirectionalLight(
       new THREE.Color(theme.sunColor),
       theme.sunIntensity * 0.92
@@ -1599,6 +1708,10 @@ export class DeadshiftRenderer {
       this.decalsGroup.remove(d);
     }
     this.bulletDecals = [];
+    for (const bd of this.bloodSplatterDecals) {
+      this.decalsGroup.remove(bd);
+    }
+    this.bloodSplatterDecals = [];
   }
 
   // ===========================================================================
@@ -1650,9 +1763,13 @@ export class DeadshiftRenderer {
         if (ev.playerId === localPlayerId) {
           this.viewmodelRecoilKick = Math.min(0.11, this.viewmodelRecoilKick + 0.052);
           this.mechanicalCycleTimer = 0.16;
+          this.cameraShake = Math.max(
+            this.cameraShake,
+            ev.weaponId === 'longshot' || ev.weaponId === 'breacher' ? 0.28 : 0.08
+          );
           if (!ev.suppressed && ev.weaponId !== 'knife') {
-            this.muzzleFlashTimer = 0.045;
-            this.muzzleFlashLight.intensity = ev.weaponId === 'longshot' ? 18 : 10;
+            this.muzzleFlashTimer = 0.048;
+            this.muzzleFlashLight.intensity = ev.weaponId === 'longshot' ? 24 : 14;
             this.muzzleFlashMesh.visible = true;
             this.muzzleFlashMesh.rotation.set(
               Math.random() * 6,
@@ -1660,9 +1777,12 @@ export class DeadshiftRenderer {
               Math.random() * 6
             );
           }
-          // Eject spinning 3D brass shell casing from local firearm!
-          if (ev.weaponId !== 'knife' && ev.weaponId !== 'magnum' && this.currentViewmodel) {
-            this.spawnBrassShellCasing();
+          // Eject spinning 3D brass shell casing & subtle curling muzzle powder-smoke wisp!
+          if (ev.weaponId !== 'knife' && this.currentViewmodel) {
+            if (ev.weaponId !== 'magnum') {
+              this.spawnBrassShellCasing();
+            }
+            this.spawnMuzzleSmokeWisp();
           }
         }
         if (ev.tracer) {
@@ -1672,10 +1792,11 @@ export class DeadshiftRenderer {
         this.spawnImpactParticles(ev.pos, ev.normal, ev.material, ev.wallbang);
         this.spawnBulletDecal(ev.pos, ev.normal, ev.material);
       } else if (ev.type === 'blood') {
-        this.spawnBloodParticles(ev.pos, ev.headshot);
+        this.spawnBloodParticles(ev.pos, ev.dir, ev.headshot, ev.damage);
       } else if (ev.type === 'he_explode' || ev.type === 'bomb_exploded') {
         this.spawnExplosionParticles(ev.pos, ev.type === 'bomb_exploded' ? 2.4 : 1.0);
-        this.chromaticPulse = Math.max(this.chromaticPulse, 0.9);
+        this.chromaticPulse = Math.max(this.chromaticPulse, 0.95);
+        this.cameraShake = Math.max(this.cameraShake, ev.type === 'bomb_exploded' ? 0.95 : 0.65);
       } else if (ev.type === 'bomb_beep') {
         this.bombBlinkTimer = 0.14;
       }
@@ -1790,20 +1911,141 @@ export class DeadshiftRenderer {
     }
   }
 
-  private spawnBloodParticles(pos: Vec3, headshot: boolean): void {
-    const count = headshot ? 16 : 8;
+  /** Subtle realistic curling cordite/barrel smoke wisp after firing */
+  private spawnMuzzleSmokeWisp(): void {
+    if (!this.currentViewmodel) return;
+    const tip = this.currentViewmodel.muzzleTip.clone();
+    this.currentViewmodel.root.localToWorld(tip);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xdbe4ee,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    });
+    const puff = new THREE.Mesh(this.muzzleSmokeGeo, mat);
+    puff.position.copy(tip);
+    this.dynamicGroup.add(puff);
+    this.particles.push({
+      mesh: puff,
+      vel: new THREE.Vector3(
+        (Math.random() - 0.5) * 0.28,
+        0.55 + Math.random() * 0.35,
+        (Math.random() - 0.5) * 0.28
+      ),
+      life: 0.55,
+      maxLife: 0.55,
+      gravity: -0.35,
+    });
+  }
+
+  /**
+   * 3-Layer Visceral Ballistic Blood FX:
+   * 1) Directional High-Velocity Arterial Blood Spray along bullet exit vector
+   * 2) Translucent Expanding Dark-Crimson Aerosol Mist Plume (dramatic on Headshots!)
+   * 3) Persistent World Floor & Wall Exit Blood Splatter Decals (reverse-raycast behind victim!)
+   */
+  private spawnBloodParticles(
+    pos: Vec3,
+    dir: Vec3 = { x: 0, y: 0.1, z: -1 },
+    headshot = false,
+    damage = 35
+  ): void {
+    const heavy = headshot || damage >= 65;
+    const dropCount = headshot ? 28 : heavy ? 22 : 16;
     const geo = headshot ? this.bloodGeoLarge : this.bloodGeoSmall;
     const mat = headshot ? this.bloodMatBright : this.bloodMatDark;
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(geo, mat);
+
+    // 1. Directional arterial blood droplets spraying out exit vector + entry back-spray!
+    for (let i = 0; i < dropCount; i++) {
+      const mesh = new THREE.Mesh(geo, i % 3 === 0 ? this.bloodMatBright : mat);
       mesh.position.set(pos.x, pos.y, pos.z);
+      const isExitJet = i < dropCount * 0.72;
+      const speed = isExitJet ? (headshot ? 6.8 : 4.8) : 2.2;
+      const spread = headshot ? 2.6 : 1.9;
       const vel = new THREE.Vector3(
-        (Math.random() - 0.5) * (headshot ? 6.2 : 3.8),
-        Math.random() * (headshot ? 4.6 : 2.6),
-        (Math.random() - 0.5) * (headshot ? 6.2 : 3.8)
+        (isExitJet ? dir.x * speed : -dir.x * speed * 0.5) + (Math.random() - 0.5) * spread,
+        (isExitJet ? dir.y * speed : 0.6) + Math.random() * (headshot ? 3.8 : 2.2),
+        (isExitJet ? dir.z * speed : -dir.z * speed * 0.5) + (Math.random() - 0.5) * spread
       );
       this.dynamicGroup.add(mesh);
-      this.particles.push({ mesh, vel, life: 0.45, maxLife: 0.45, gravity: 12 });
+      this.particles.push({ mesh, vel, life: 0.55, maxLife: 0.55, gravity: 13.5 });
+    }
+
+    // 2. Expanding Crimson Arterial Mist Puffs (makes hits feel immediately visceral!)
+    const mistCount = headshot ? 7 : 4;
+    for (let m = 0; m < mistCount; m++) {
+      const mistMat = new THREE.MeshBasicMaterial({
+        color: m % 2 === 0 ? 0x991b1b : 0x7f1d1d,
+        transparent: true,
+        opacity: headshot ? 0.56 : 0.42,
+        depthWrite: false,
+      });
+      const mist = new THREE.Mesh(this.bloodMistGeo, mistMat);
+      mist.scale.setScalar(headshot ? 1.35 : 0.95);
+      mist.position.set(
+        pos.x + (Math.random() - 0.5) * 0.18,
+        pos.y + (Math.random() - 0.5) * 0.18,
+        pos.z + (Math.random() - 0.5) * 0.18
+      );
+      const vel = new THREE.Vector3(
+        dir.x * (1.2 + Math.random() * 1.4) + (Math.random() - 0.5) * 0.9,
+        0.35 + Math.random() * 0.75,
+        dir.z * (1.2 + Math.random() * 1.4) + (Math.random() - 0.5) * 0.9
+      );
+      this.dynamicGroup.add(mist);
+      this.particles.push({ mesh: mist, vel, life: 0.48, maxLife: 0.48, gravity: 0.9 });
+    }
+
+    // 3. Persistent World Floor & Wall Blood Splatter Decals!
+    this.spawnBloodSplatterDecals(pos, dir, headshot);
+  }
+
+  private spawnBloodSplatterDecals(pos: Vec3, dir: Vec3, headshot: boolean): void {
+    const maxBlood = this.quality === 'ultra' ? 64 : this.quality === 'high' ? 36 : 16;
+    const placeDecal = (hitPt: Vec3, normal: Vec3, size: number) => {
+      const mat =
+        this.mats.bloodDecals[Math.floor(Math.random() * this.mats.bloodDecals.length)];
+      const decal = new THREE.Mesh(this.bloodDecalGeo, mat);
+      decal.scale.set(size, size, 1);
+      decal.position.set(
+        hitPt.x + normal.x * 0.016,
+        hitPt.y + normal.y * 0.016,
+        hitPt.z + normal.z * 0.016
+      );
+      decal.lookAt(
+        hitPt.x + normal.x * 2,
+        hitPt.y + normal.y * 2,
+        hitPt.z + normal.z * 2
+      );
+      decal.rotateZ(Math.random() * Math.PI * 2);
+      this.decalsGroup.add(decal);
+      this.bloodSplatterDecals.push(decal);
+      while (this.bloodSplatterDecals.length > maxBlood) {
+        const old = this.bloodSplatterDecals.shift();
+        if (old) this.decalsGroup.remove(old);
+      }
+    };
+
+    // A) Wall Exit Blood Splatter behind hit target (up to 3.8m along bullet travel direction!)
+    const exitRay = raycastWorldWithWallbangs(this.currentMapBoxes, pos, dir, 3.8, 0);
+    if (exitRay.impacts.length > 0) {
+      const imp = exitRay.impacts[0];
+      const sz = (headshot ? 1.15 : 0.78) + Math.random() * 0.32;
+      placeDecal(imp.point, imp.normal, sz);
+    }
+
+    // B) Floor Blood Pool / Splatter beneath hit target!
+    const downRay = raycastWorldWithWallbangs(
+      this.currentMapBoxes,
+      { x: pos.x + dir.x * 0.35, y: pos.y + 0.1, z: pos.z + dir.z * 0.35 },
+      { x: 0, y: -1, z: 0 },
+      4.2,
+      0
+    );
+    if (downRay.impacts.length > 0) {
+      const imp = downRay.impacts[0];
+      const sz = (headshot ? 1.25 : 0.85) + Math.random() * 0.35;
+      placeDecal(imp.point, imp.normal, sz);
     }
   }
 
@@ -1868,12 +2110,20 @@ export class DeadshiftRenderer {
         leanAmount: viewer.leanAmount,
       });
       this.camera.position.set(eye.x, eye.y, eye.z);
-      this.camera.rotation.y = activeYaw + viewer.recoilYaw;
+      const shakeAmt = this.cameraShake * 0.022;
+      const shakeTime = performance.now() * 0.055;
+      this.camera.rotation.y =
+        activeYaw + viewer.recoilYaw + Math.sin(shakeTime * 1.3) * shakeAmt;
       this.camera.rotation.x = Math.max(
         -1.48,
-        Math.min(1.48, activePitch + viewer.recoilPitch)
+        Math.min(1.48, activePitch + viewer.recoilPitch + Math.cos(shakeTime * 1.7) * shakeAmt)
       );
-      this.camera.rotation.z = -viewer.leanAmount * MATCH_RULES.LEAN_TILT_RAD;
+      this.camera.rotation.z =
+        -viewer.leanAmount * MATCH_RULES.LEAN_TILT_RAD +
+        Math.sin(shakeTime * 2.1) * shakeAmt * 1.4;
+      this.currentAdsForShader = viewer.adsAmount;
+      this.currentLowHpForShader =
+        viewer.alive && viewer.hp < 50 ? Math.max(0, Math.min(1, (50 - viewer.hp) / 45)) : 0;
 
       const wStats =
         viewer.activeSlot === 1
@@ -2294,7 +2544,7 @@ export class DeadshiftRenderer {
       // Sync real held 3D weapon & attachments
       syncOperatorWeapon(rig, p.activeSlot, p.loadout, this.mats, p.isSprinting, this.assets);
 
-      // Update live skeletal mocap Idle/Walk/Run + crouch/lean/pitch!
+      // Update live skeletal mocap Idle/Walk/Run + crouch/lean/pitch + 3s Spawn-Protection Aura!
       const horiz = Math.hypot(p.vel.x, p.vel.z);
       updateOperatorPose(rig, {
         dt,
@@ -2304,6 +2554,7 @@ export class DeadshiftRenderer {
         crouchAmount: p.crouchAmount,
         leanAmount: p.leanAmount,
         pitch: p.pitch,
+        spawnProtected: p.spawnProtectionTimer > 0,
       });
     }
     for (const [id, rig] of Array.from(this.characterRigs.entries())) {
@@ -2539,6 +2790,8 @@ export class DeadshiftRenderer {
   private executeRender(dt: number): void {
     const nowSec = performance.now() * 0.001;
     this.chromaticPulse = Math.max(0, this.chromaticPulse - dt * 2.4);
+    this.suppressionPulse = Math.max(0, this.suppressionPulse - dt * 2.2);
+    this.cameraShake = Math.max(0, this.cameraShake - dt * 3.8);
     for (const skyMat of this.activeSkyMaterials) {
       skyMat.uniforms.uTime.value = nowSec;
     }
@@ -2554,8 +2807,27 @@ export class DeadshiftRenderer {
       }
     }
     if (this.gradePass) {
-      this.gradePass.uniforms.uTime.value = nowSec;
-      this.gradePass.uniforms.uChromatic.value = this.chromaticPulse;
+      const u = this.gradePass.uniforms;
+      u.uTime.value = nowSec;
+      u.uChromatic.value = this.chromaticPulse;
+      u.uSuppression.value = this.inMenuStage ? 0 : this.suppressionPulse;
+      u.uAdsAmount.value = this.inMenuStage ? 0 : this.currentAdsForShader;
+      u.uLowHp.value = this.inMenuStage ? 0 : this.currentLowHpForShader;
+      u.uSunColor.value.copy(this.currentSunColor);
+
+      // Project 3D Sun Direction onto 2D screen for Volumetric God-Rays & Anamorphic Lens Flare!
+      const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+      const sunDot = camFwd.dot(this.currentSunDir);
+      if (!this.inMenuStage && sunDot > 0.12) {
+        const sunWorld = this.camera.position
+          .clone()
+          .addScaledVector(this.currentSunDir, 120);
+        sunWorld.project(this.camera);
+        u.uSunScreenPos.value.set(sunWorld.x * 0.5 + 0.5, sunWorld.y * 0.5 + 0.5);
+        u.uSunStrength.value = Math.min(1.0, (sunDot - 0.12) * 1.45);
+      } else {
+        u.uSunStrength.value = 0.0;
+      }
     }
 
     if (this.composer) {

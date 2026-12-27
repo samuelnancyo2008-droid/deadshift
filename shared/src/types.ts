@@ -6,7 +6,7 @@ export interface Vec3 {
 
 export type TeamId = 'attack' | 'defense';
 
-export type GameMode = 'bomb_defuse' | 'shooting_range';
+export type GameMode = 'team_deathmatch' | 'bomb_defuse' | 'shooting_range';
 
 export type TacticalMapId =
   | 'haven_coast'
@@ -263,6 +263,8 @@ export interface PlayerState {
   burstCount: number;
   flashIntensity: number; // 0..1
   flinchTimer: number;
+  respawnTimer: number; // >0 while waiting to respawn in 5-min TDM
+  spawnProtectionTimer: number; // >0 = 3.0s damage immunity after spawn/respawn
   hasBomb: boolean;
   isPlanting: boolean;
   isDefusing: boolean;
@@ -375,6 +377,8 @@ export type SimEvent =
   | {
       type: 'blood';
       pos: Vec3;
+      dir: Vec3;
+      damage: number;
       headshot: boolean;
       victimId: string;
     }
@@ -593,12 +597,15 @@ export const MATCH_RULES = {
   TEAM_SIZE: 3,
   MAX_WINS: 7,
   HALFTIME_ROUND: 6,
-  FREEZE_TIME: 8.0,
+  FREEZE_TIME: 2.0,
   ROUND_TIME: 95.0,
+  TDM_ROUND_TIME: 300.0,
+  TDM_RESPAWN_TIME: 2.5,
+  SPAWN_PROTECTION_TIME: 3.0,
   BOMB_FUSE_TIME: 40.0,
   BOMB_PLANT_TIME: 3.5,
   BOMB_DEFUSE_TIME: 5.0,
-  ROUND_END_TIME: 4.2,
+  ROUND_END_TIME: 3.0,
   PLAYER_MAX_HP: 150,
   PLAYER_MAX_ARMOR: 50,
   ARMOR_ABSORB_RATIO: 0.5,
